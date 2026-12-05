@@ -1,7 +1,7 @@
 // 讲次页以外的页面：答案练习（题目 / 作答 / 批改）、全文搜索、判例索引
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=171c5a0539";
-import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=171c5a0539";
-import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=171c5a0539";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=9fc63b303d";
+import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=9fc63b303d";
+import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=9fc63b303d";
 
 let X; // app.js 传进来的共用工具：app, $, esc, fmt, mdHtml, toast, pref, save, state(), inv(), onLeave
 export const initPages = (ctx) => (X = ctx);
@@ -419,7 +419,7 @@ const GUIDE = [
 <dl class="gd">
   <dt>1 日文笔记</dt><dd>按讲义顺序整理的日文笔记，是论文考试要用的表达。标题后的时间点一下跳到视频那里。</dd>
   <dt>2 中文笔记</dt><dd>用中文从「为什么」讲起，术语保留日文并注音。第一次学一个主题时先读这个。</dd>
-  <dt>3 导图</dt><dd>整讲的结构图。点圆点展开/折叠，滚轮缩放，拖动平移；找不到图了按 <kbd>0</kbd> 或双击空白处「归位」；「放大」看大图。</dd>
+  <dt>3 导图</dt><dd>整讲的结构图。点圆点展开/折叠，滚轮缩放，拖动平移；找不到图了按 <kbd>0</kbd> 或双击空白处「归位」；「放大」看大图。<br>键盘操作照 iThoughts：先点一下节点文字选中，然后 <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 在节点间移动，<kbd>.</kbd> 展开/折叠这一支，<kbd>1</kbd>〜<kbd>9</kbd> 只显示 N 层，<kbd>⌘</kbd>+<kbd>⇧</kbd>+<kbd>0</kbd> 缩放到这一支，<kbd>⌘</kbd>+<kbd>+</kbd>/<kbd>-</kbd> 缩放，<kbd>Enter</kbd> 跳到这个节点的视频时间，<kbd>Esc</kbd> 取消选中。</dd>
   <dt>4 论证</dt><dd>论文要背的论证和定义。「默写」→ 打出来 → <kbd>⌘</kbd>+<kbd>Enter</kbd> 对照，红色是漏掉的，蓝色是多写的；然后选「没记住 / 模糊 / 记住了」，系统决定下次什么时候再出。</dd>
   <dt>5 ○×</dt><dd>短答式的正误题，按 <kbd>O</kbd> / <kbd>X</kbd> 回答，答完看解说。勾「只看错过的」专门刷错题。</dd>
   <dt>6 判例</dt><dd>本讲讲到的判例：事案、判旨、考点。所有判例汇总在顶栏「判例」。</dd>

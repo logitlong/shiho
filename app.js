@@ -1,9 +1,9 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=171c5a0539";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=171c5a0539";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=9fc63b303d";
+import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=9fc63b303d";
 import { ENV, apiUrl, detectEnv, probeLocal, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=171c5a0539";
-import { viewExam } from "./exam.js?v=171c5a0539";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=171c5a0539";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=9fc63b303d";
+import { viewExam } from "./exam.js?v=9fc63b303d";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=9fc63b303d";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -172,6 +172,16 @@ const KEYS = [
     ["M", "随身听模式（只听声音 + 字幕）"],
     ["Shift + ← / →", "上一讲 / 下一讲"],
     ["?", "显示 / 隐藏本说明"],
+  ]],
+  ["导图（iThoughts 风格，先点一个节点）", [
+    ["← → ↑ ↓", "在节点之间移动（→ 进入下一层，← 回到上一层）"],
+    [".", "展开 / 折叠选中的分支"],
+    ["1 – 9", "选中节点往下只显示 N 层（没选中时是整张图）"],
+    ["0", "整张图归位；⌘ 0 也可以"],
+    ["⌘ ⇧ 0", "缩放到选中的分支"],
+    ["⌘ ＝ / －", "放大 / 缩小导图"],
+    ["Enter", "跳到这个节点里的视频时间"],
+    ["Esc", "取消选中（再按一次关闭大图）"],
   ]],
 ];
 const help = $("#help");
@@ -609,6 +619,8 @@ const KEYMAP = {
 };
 document.addEventListener("keydown", (e) => {
   const typing = e.target.closest?.("input, textarea, [contenteditable]");
+  // 导图有选中节点（或开着大图）时，iThoughts 风格的键先给导图
+  if (!typing && !e.isComposing && cur?.tab === "map" && cur.mapKey?.(e)) return;
   if (e.key === "Escape") {
     if (!help.hidden) return toggleHelp();
     if (cur?.closeMap?.()) return;
@@ -683,7 +695,7 @@ function renderMarks() {
 function renderTab() {
   // 切换标签前把旧导图销毁，免得它的动画还在已经移除的画布上跑
   try { cur.mm?.destroy?.(); } catch {}
-  cur.mm = null; cur.mapHome = null; cur.closeMap = null;
+  cur.mm = null; cur.mapHome = null; cur.closeMap = null; cur.mapKey = null;
   $("#study")?.classList.remove("map-open");
   app.querySelectorAll("#tabs [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === cur.tab));
   const body = $("#tabBody");
@@ -724,7 +736,7 @@ function loadMarkmap() {
 async function renderMap(body) {
   const md = cur.data?.map;
   if (!md) { body.innerHTML = notYet("导图"); return; }
-  body.innerHTML = `<div class="row"><span>点圆点展开 / 折叠，滚轮缩放，拖动平移，点时间跳到视频</span>
+  body.innerHTML = `<div class="row"><span>点圆点展开 / 折叠，滚轮缩放，拖动平移，点时间跳到视频；点节点文字后可以用方向键、<kbd>.</kbd>、<kbd>1</kbd>–<kbd>9</kbd>（按 <kbd>?</kbd> 看全部）</span>
     <button id="mapBig" style="margin-left:auto">放大</button></div>
     <div class="mapbox" id="mapBox"><button class="map-close" id="mapClose">关闭（Esc）</button><svg id="mapSvg"></svg>
       <div class="map-tools">
@@ -763,12 +775,129 @@ async function renderMap(body) {
   $("#mapBig").onclick = () => setBig(true);
   $("#mapClose").onclick = () => setBig(false);
   cur.closeMap = () => { if (box.classList.contains("big")) { setBig(false); return true; } return false; };
+  initMapKeys(mm, me, box);
   svg.addEventListener("click", (e) => {
     const a = e.target.closest?.("a[href^='#t=']");
     if (!a) return;
     e.preventDefault(); e.stopPropagation();
     seek(+a.getAttribute("href").slice(3));
   }, true);
+}
+
+// ---------- 导图快捷键（照 iThoughts：方向键走节点、「.」折叠、数字显示 N 层、⌘0 归位） ----------
+function initMapKeys(mm, me, box) {
+  let sel = null;
+  const kids = (n) => (n.payload?.fold ? [] : n.children || []);
+  // 看得见的节点和它们的父节点
+  const visible = () => {
+    const out = [], parent = new Map();
+    const walk = (n) => { out.push(n); for (const c of kids(n)) { parent.set(c, n); walk(c); } };
+    walk(mm.state.data);
+    return { out, parent };
+  };
+  const mid = (n) => { const r = n.state.rect; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  const select = async (n, how = "ensure") => {
+    sel = n || null;
+    // 选中节点时画面不要每次重画都整体缩放（autoFit），没选中时照旧
+    mm.options.autoFit = !sel;
+    await mm.setHighlight(sel);
+    if (sel && how === "ensure") mm.ensureVisible(sel, { left: 40, right: 40, top: 40, bottom: 60 });
+  };
+  // 把某个范围（一组节点）缩放进画面
+  const fitNodes = (nodes) => {
+    const rs = nodes.map((n) => n.state.rect);
+    const x1 = Math.min(...rs.map((r) => r.x)), y1 = Math.min(...rs.map((r) => r.y));
+    const x2 = Math.max(...rs.map((r) => r.x + r.width)), y2 = Math.max(...rs.map((r) => r.y + r.height));
+    const { width: W, height: H } = mm.svg.node().getBoundingClientRect();
+    const pad = 40, k = Math.min(2, (W - pad * 2) / (x2 - x1 || 1), (H - pad * 2) / (y2 - y1 || 1));
+    const t = d3.zoomIdentity.translate((W - (x2 - x1) * k) / 2 - x1 * k, (H - (y2 - y1) * k) / 2 - y1 * k).scale(k);
+    mm.svg.transition().duration(300).call(mm.zoom.transform, t);
+  };
+  const subtree = (n) => { const a = []; const w = (x) => { a.push(x); kids(x).forEach(w); }; w(n); return a; };
+  // 只显示 N 层：从 base 往下 N 层展开，更深的折起来
+  const showLevels = async (base, N) => {
+    const w = (n, d) => { if (n.children?.length) { n.payload = { ...n.payload, fold: d < N ? 0 : 1 }; n.children.forEach((c) => w(c, d + 1)); } };
+    w(base, 0);
+    mm.state.highlight = sel || undefined;
+    await mm.renderData();
+    if (sel) fitNodes(subtree(base)); else mm.fit();
+  };
+  // 上下：同一父节点下的上一个 / 下一个；到头了就找画面上最近的上 / 下方节点
+  const vertical = (dir) => {
+    const { out, parent } = visible();
+    const p = parent.get(sel);
+    if (p) { const sib = kids(p), i = sib.indexOf(sel) + dir; if (sib[i]) return sib[i]; }
+    const m = mid(sel);
+    let best = null, bd = Infinity;
+    for (const n of out) {
+      if (n === sel) continue;
+      const c = mid(n), dy = (c.y - m.y) * dir;
+      if (dy <= 1) continue;
+      const d = dy + Math.abs(c.x - m.x) * 2;
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  };
+  const timeOf = (n) => { const m = /#t=(\d+)/.exec(n.content || ""); return m ? +m[1] : null; };
+
+  // 点节点文字 = 选中（圆点照旧是展开 / 折叠；时间链接照旧跳视频）
+  mm.svg.node().addEventListener("click", (e) => {
+    const g = e.target.closest?.(".markmap-node");
+    if (!g || e.target.closest("circle, a")) return;
+    const d = d3.select(g).datum();
+    const n = d?.data || d;
+    if (n?.state) select(n, "none");
+  });
+  // 点空白处取消选中
+  mm.svg.node().addEventListener("mousedown", (e) => { if (!e.target.closest?.(".markmap-node") && sel) select(null); });
+
+  me.mapKey = (e) => {
+    if (!mm.state.data || !box.isConnected) return false;
+    const big = box.classList.contains("big");
+    const mod = e.metaKey || e.ctrlKey;
+    const k = e.key;
+    // ⌘ 0 归位，⌘ ⇧ 0 缩放到选中分支（Shift+0 在有的键盘上是「)」，按 code 判断）
+    if (mod && e.code === "Digit0") {
+      e.preventDefault();
+      if (e.shiftKey && sel) fitNodes(subtree(sel)); else mm.fit();
+      return true;
+    }
+    if (mod && (k === "=" || k === "+" || k === ">" || k === ".")) { if (!sel && !big) return false; e.preventDefault(); mm.rescale(1.25); return true; }
+    if (mod && (k === "-" || k === "<" || k === ",")) { if (!sel && !big) return false; e.preventDefault(); mm.rescale(0.8); return true; }
+    if (mod || e.altKey) return false;
+    if (k === "Escape") { if (sel) { select(null); return true; } return false; }
+    if (!sel && !big) return false; // 没选中节点时，键盘照旧控制视频
+    if (k.startsWith("Arrow")) {
+      e.preventDefault();
+      if (!sel) { select(mm.state.data); return true; }
+      if (e.shiftKey) return false;
+      let next = null;
+      if (k === "ArrowRight") {
+        // 折着的先展开，高亮直接设到第一个子节点上，只重画一次（连着重画会打断动画，折起的节点会留在画面上）
+        if (sel.payload?.fold && sel.children?.length) {
+          const p = sel; sel = mm.state.highlight = p.children[0];
+          mm.toggleNode(p).then(() => mm.ensureVisible(sel, { left: 40, right: 40, top: 40, bottom: 60 }));
+          return true;
+        }
+        next = kids(sel)[0];
+      } else if (k === "ArrowLeft") next = visible().parent.get(sel);
+      else next = vertical(k === "ArrowUp" ? -1 : 1);
+      if (next) select(next);
+      return true;
+    }
+    // 中文输入法下「.」会变成「。」，所以也按物理键位判断
+    if (k === "." || k === "。" || (e.code === "Period" && !e.shiftKey)) { e.preventDefault(); if (sel?.children?.length) mm.toggleNode(sel); return true; }
+    const digit = /^Digit([0-9])$/.exec(e.code)?.[1] ?? (/^[0-9]$/.test(k) ? k : null);
+    if (digit && digit !== "0" && !e.shiftKey) { e.preventDefault(); showLevels(sel || mm.state.data, +digit); return true; }
+    if (digit === "0" && !e.shiftKey) { e.preventDefault(); mm.fit(); return true; }
+    if (k === "Enter" && sel) {
+      const t = timeOf(sel);
+      e.preventDefault();
+      if (t != null) seek(t); else toast("这个节点没有时间");
+      return true;
+    }
+    return false;
+  };
 }
 
 function renderMine(body) {

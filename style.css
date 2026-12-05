@@ -184,7 +184,9 @@ textarea.note { min-height: 260px; }
 .mapbox { height: calc(100vh - 230px); min-height: 420px; border: 1px solid var(--line); background: var(--paper); }
 .mapbox svg { width: 100%; height: 100%; display: block;
   --markmap-text-color: var(--ink); --markmap-a-color: var(--accent); --markmap-a-hover-color: var(--accent);
-  --markmap-font: 400 14px/1.5 var(--serif); --markmap-circle-open-bg: var(--paper); --markmap-highlight-bg: var(--mark); }
+  --markmap-font: 400 14px/1.5 var(--serif); --markmap-circle-open-bg: var(--paper); --markmap-highlight-bg: var(--mark);
+  --markmap-highlight-node-bg: color-mix(in srgb, var(--accent) 18%, transparent); }
+.mapbox .markmap-highlight rect { stroke: var(--accent); stroke-width: 1.5px; rx: 4px; }
 .mapbox a { font: 11px var(--sans); }
 .card .kind { font: 11px var(--sans); color: var(--accent); margin-right: 8px; vertical-align: 2px; }
 
