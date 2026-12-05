@@ -1,9 +1,9 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=9fc63b303d";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=9fc63b303d";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=f27f671233";
+import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=f27f671233";
 import { ENV, apiUrl, detectEnv, probeLocal, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=9fc63b303d";
-import { viewExam } from "./exam.js?v=9fc63b303d";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=9fc63b303d";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=f27f671233";
+import { viewExam } from "./exam.js?v=f27f671233";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=f27f671233";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -94,11 +94,12 @@ $("#fzBtn").onclick = (e) => {
   let p = $(".fz-pop");
   if (p) return p.remove();
   p = document.createElement("div"); p.className = "fz-pop";
-  p.innerHTML = `<div class="muted small">字号</div>
+  p.innerHTML = `<div class="pop-h"><span class="muted small">字号</span><button class="pop-x" data-x title="关闭" aria-label="关闭">×</button></div>
     <div class="fz-row"><button data-d="-1" title="小一点">A−</button><b>${fz}%</b><button data-d="1" title="大一点">A+</button></div>
     <button class="link" data-reset>恢复默认</button>`;
   p.onclick = (ev) => {
     ev.stopPropagation();
+    if (ev.target.closest("[data-x]")) return p.remove();
     const b = ev.target.closest("button"); if (!b) return;
     fz = applyFz(b.dataset.reset != null ? 100 : FZ[Math.max(0, Math.min(FZ.length - 1, FZ.indexOf(fz) + +b.dataset.d))]);
   };
@@ -121,7 +122,7 @@ $("#setBtn").onclick = (e) => {
   $(".fz-pop")?.remove();
   const c = cfg();
   p = document.createElement("div"); p.className = "fz-pop set-pop";
-  p.innerHTML = `<div class="set-t">设置</div>
+  p.innerHTML = `<div class="pop-h set-t">设置<button class="pop-x" data-x title="关闭" aria-label="关闭">×</button></div>
     <label>考试日期<input type="date" name="exam" value="${c.exam}"></label>
     <label>每天学习目标<span class="set-in"><input type="number" name="daily" min="0" step="10" value="${c.daily || ""}" placeholder="自动">分钟</span></label>
     <div class="muted small">留空 = 自动：剩余视频时长 ÷ 剩下的天数</div>
@@ -131,7 +132,7 @@ $("#setBtn").onclick = (e) => {
     <div class="muted small">只保存在这台设备上</div>`;
   p.onclick = (ev) => {
     ev.stopPropagation();
-    if (ev.target.closest("[data-close]")) return p.remove();
+    if (ev.target.closest("[data-close], [data-x]")) return p.remove();
     if (!ev.target.closest("[data-save]")) return;
     const v = (n) => p.querySelector(`[name=${n}]`).value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(v("exam"))) pref.set("exam", v("exam"));
@@ -185,10 +186,13 @@ const KEYS = [
   ]],
 ];
 const help = $("#help");
-help.innerHTML = KEYS.map(([t, rows]) => `<h3>${t}</h3><dl>${rows.map(([k, d]) =>
+help.innerHTML = `<div class="pop-h"><b>快捷键</b><span class="muted small">按 ? 也能开关</span><button class="pop-x" data-x title="关闭" aria-label="关闭">×</button></div>` + KEYS.map(([t, rows]) => `<h3>${t}</h3><dl>${rows.map(([k, d]) =>
   `<dt>${k.split(" ").map((x) => (/^[\/–+]$/.test(x) ? ` ${x} ` : `<kbd>${esc(x)}</kbd>`)).join("")}</dt><dd>${d}</dd>`).join("")}</dl>`).join("");
 const toggleHelp = () => (help.hidden = !help.hidden);
-$("#helpBtn").onclick = toggleHelp;
+$("#helpBtn").onclick = (e) => { e.stopPropagation(); toggleHelp(); };
+help.addEventListener("click", (e) => { e.stopPropagation(); if (e.target.closest("[data-x]")) help.hidden = true; });
+// 点说明框外面也关掉
+document.addEventListener("click", () => { help.hidden = true; });
 
 // ---------- 全屏（整个学习页面，不只是视频） ----------
 function toggleFullscreen() {
@@ -541,7 +545,16 @@ function renderDone() {
   b.textContent = r.done ? "已学完 ✓" : "标记学完";
   b.className = r.done ? "done" : "";
 }
-function renderAudioBtn() { $("#audioBtn").classList.toggle("on", pref.get("audio", false)); }
+// 随身听 / 专注开着时，按钮变成「× 退出…」，一眼看出怎么关
+function renderAudioBtn() {
+  for (const [k, name, key] of [["audio", "随身听", "M"], ["focus", "专注", "T"]]) {
+    const b = app.querySelector(`.ctl [data-k="${k}"]`); if (!b) continue;
+    const on = pref.get(k, false);
+    b.classList.toggle("on", on);
+    b.textContent = on ? `× 退出${name}` : name;
+    b.title = on ? `退出${name}（${key}）` : `${name}（${key}）`;
+  }
+}
 function renderFollow() { $("#followBtn").textContent = cur.follow ? "跟随：开" : "跟随：关"; }
 function addMark(kind) {
   const r = L(cur.id), t = Math.floor(now());
@@ -590,7 +603,7 @@ const ACTIONS = {
     insertAtEnd(ta, `${pre}[${fmt(now())}] `);
   },
   follow: () => { cur.follow = !cur.follow; pref.set("follow", cur.follow); renderFollow(); },
-  focus: () => { const on = !pref.get("focus", false); pref.set("focus", on); $("#study").classList.toggle("focus", on); renderDock(); },
+  focus: () => { const on = !pref.get("focus", false); pref.set("focus", on); $("#study").classList.toggle("focus", on); renderAudioBtn(); renderDock(); },
   // 随身听：画面盖住、播放器缩成一条，字幕占大部分空间。声音照常（播放器还在，只是被盖住）
   audio: () => {
     const on = !pref.get("audio", false); pref.set("audio", on);
@@ -738,7 +751,7 @@ async function renderMap(body) {
   if (!md) { body.innerHTML = notYet("导图"); return; }
   body.innerHTML = `<div class="row"><span>点圆点展开 / 折叠，滚轮缩放，拖动平移，点时间跳到视频；点节点文字后可以用方向键、<kbd>.</kbd>、<kbd>1</kbd>–<kbd>9</kbd>（按 <kbd>?</kbd> 看全部）</span>
     <button id="mapBig" style="margin-left:auto">放大</button></div>
-    <div class="mapbox" id="mapBox"><button class="map-close" id="mapClose">关闭（Esc）</button><svg id="mapSvg"></svg>
+    <div class="mapbox" id="mapBox"><button class="map-close" id="mapClose" title="关闭大图（Esc）">× 关闭</button><svg id="mapSvg"></svg>
       <div class="map-tools">
         <button id="mapHome" title="一键归位：整张图回到画面中间（按 0）">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>归位</button>
@@ -758,6 +771,15 @@ async function renderMap(body) {
     : { initialExpandLevel: 2, maxWidth: 260, spacingVertical: 8, duration: 300 };
   const mm = markmap.Markmap.create(svg, { ...opts, autoFit: true }, root);
   cur.mm = mm;
+  // 导图被藏起来时（专注 / 随身听模式）画布宽高是 0，这时归位会算出 NaN，导图回来后就找不到了。
+  // 所以看不见时先不归位，等画布重新有大小了再归位。
+  let fitLater = false;
+  const fit0 = mm.fit.bind(mm);
+  mm.fit = (...a) => { const r = svg.getBoundingClientRect(); if (!r.width || !r.height) { fitLater = true; return Promise.resolve(); } return fit0(...a); };
+  const ro = new ResizeObserver(() => { const r = svg.getBoundingClientRect(); if (fitLater && r.width && r.height) { fitLater = false; mm.fit(); } });
+  ro.observe(svg);
+  const destroy0 = mm.destroy.bind(mm);
+  mm.destroy = () => { ro.disconnect(); destroy0(); };
   const box = $("#mapBox");
   const setBig = (on) => { box.classList.toggle("big", on); $("#study")?.classList.toggle("map-open", on); setTimeout(() => mm.fit(), 50); };
   cur.mapHome = () => mm.fit();
