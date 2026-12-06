@@ -127,6 +127,21 @@ export async function loadCasesIndex() {
   return (await repoJSON("data/index/cases.json")) || [];
 }
 
+// 体系索引：本地版服务器现算；线上版读 data/index/system.json（发布时生成）
+let sysP = null;
+export function loadSystem() {
+  return (sysP ||= (ENV.local ? fetch("/api/system").then((r) => r.json())
+    : ghCfg() ? repoJSON("data/index/system.json") : Promise.reject(new Error("填写令牌后才能看体系图")))
+    .catch((e) => { sysP = null; throw e; }));
+}
+// 论点网（每科一个文件，tools/topics.mjs 生成）：没生成过返回 null
+const topicsP = {};
+export function loadTopics(subj) {
+  return (topicsP[subj] ||= (ENV.local ? fetch(`/api/topics/${subj}`).then((r) => r.json())
+    : ghCfg() ? repoJSON(`data/topics/${subj}.json`) : Promise.resolve(null))
+    .catch(() => { delete topicsP[subj]; return null; }));
+}
+
 // ---------- 学习记录 ----------
 // S = { lectures:{讲id:{pos,dur,done,note,marks,at}}, cards:{"讲id#i":{…}}, quiz:{"讲id#i":{…}}, drafts:{题id:{…}},
 //       lawStar:{"法令id:条":{on}}, chat:{讲id:{msgs:[{id,q,a,vt,at,fav}]}}, days:{日期:秒}, resetAt, resetSubj:{科目:时间} }

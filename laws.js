@@ -1,4 +1,4 @@
-import { loadLawData } from "./store.js?v=f27f671233";
+import { loadLawData } from "./store.js?v=1bbd8feec8";
 // 条文弹窗：笔记、卡片、判例里的「憲法20条3項」「民訴法247条」「94条2項」点一下看原文
 // 原文来自 e-Gov 法令 API（tools/laws.py → data/laws/<法令ID>.json），是取得当时的现行法
 const LAW_ID = {
@@ -81,6 +81,7 @@ async function openLaw(id, art, para) {
   try { d = await loadLaw(id); } catch (e) { bg.querySelector(".law-box").innerHTML = `<p>条文读取失败（${esc(e.message)}）</p>`; return; }
   const keys = artKeys(d);
   const show = (k, p) => {
+    bg.dataset.k = k;
     const a = d.articles[k];
     const i = keys.indexOf(k);
     const body = a ? a.x.split("\n").map((ln) => {
@@ -97,6 +98,11 @@ async function openLaw(id, art, para) {
         <a class="link" href="#/laws/${id}/${a ? k : ""}" style="margin-left:auto">在条文页打开</a>
         <span class="muted small">e-Gov 现行法（${esc(d.fetched)} 取得）</span></div>`;
     bg.querySelectorAll("[data-nav]").forEach((b) => (b.onclick = () => b.dataset.nav && show(b.dataset.nav, "")));
+    // 讲到这一条的讲次（体系索引）
+    if (a) import("./system.js").then((m) => m.lectureRefsHtml(id, k)).then((h) => {
+      if (!h || !bg.isConnected || bg.dataset.k !== k) return;
+      bg.querySelector(".law-body").insertAdjacentHTML("afterend", h);
+    }).catch(() => {});
   };
   show(art, para);
 }

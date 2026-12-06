@@ -1,9 +1,10 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=f27f671233";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=f27f671233";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1bbd8feec8";
+import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=1bbd8feec8";
 import { ENV, apiUrl, detectEnv, probeLocal, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=f27f671233";
-import { viewExam } from "./exam.js?v=f27f671233";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=f27f671233";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=1bbd8feec8";
+import { viewExam } from "./exam.js?v=1bbd8feec8";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=1bbd8feec8";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=1bbd8feec8";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -164,7 +165,7 @@ const KEYS = [
   ]],
   ["页面", [
     ["F", "全屏 开 / 关"],
-    ["1 – 8", "切换右侧标签"],
+    ["1 – 9", "切换右侧标签（9 = 关联）"],
     ["O / X", "○×题：答 ○ / 答 ×（在 ○× 标签里）"],
     ["0", "导图一键归位（也可以双击空白处）"],
     ["/", "搜索字幕"],
@@ -327,7 +328,8 @@ function viewSubject(id) {
   const has = (k, lid) => INV[k].includes(lid);
   app.innerHTML = `
     <div class="toc-head"><a class="link" href="#/">← 科目</a><h1>${s.title}</h1>
-      <span class="muted small">学完 ${st.done} / ${st.total}　·　剩 ${hrs(st.left)} 小时　·　有字幕 ${s.lectures.filter((l) => has("subs", l.id)).length}</span></div>
+      <span class="muted small">学完 ${st.done} / ${st.total}　·　剩 ${hrs(st.left)} 小时　·　有字幕 ${s.lectures.filter((l) => has("subs", l.id)).length}</span>
+      <a class="act" href="#/sys/${s.id}" style="margin-left:auto">体系图 →</a></div>
     <ul class="toc">
       ${s.lectures.map((l) => {
         const r = S.lectures[l.id];
@@ -386,7 +388,7 @@ function mdHtml(text) {
   return DOMPurify.sanitize(marked.parse(withTs));
 }
 
-const TABS = [["ja", "日文笔记"], ["zh", "中文笔记"], ["map", "导图"], ["cards", "论证"], ["quiz", "○×"], ["cases", "判例"], ["mine", "书签与笔记"], ["ask", "AI 问答"]];
+const TABS = [["ja", "日文笔记"], ["zh", "中文笔记"], ["map", "导图"], ["cards", "论证"], ["quiz", "○×"], ["cases", "判例"], ["mine", "书签与笔记"], ["ask", "AI 问答"], ["links", "关联"]];
 
 async function viewLecture(id, startT, startTab) {
   const lec = LECTURE_BY_ID[id];
@@ -404,6 +406,7 @@ async function viewLecture(id, startT, startTab) {
       ${prev ? `<a class="link" href="#/l/${prev.id}">上一讲</a>` : ""}
       ${next ? `<a class="link" href="#/l/${next.id}">下一讲</a>` : ""}
     </div>
+    <div class="lec-pos" id="lecPos"></div>
     <div class="study ${pref.get("focus", false) ? "focus" : ""} ${pref.get("audio", false) ? "audio" : ""}" id="study">
       <div class="left">
         <div class="player-area">
@@ -448,6 +451,7 @@ async function viewLecture(id, startT, startTab) {
     rate: pref.get("rate", 1), follow: pref.get("follow", true), pausedByNote: false };
   const me = cur;
   renderDone(); renderRate(); renderFollow(); renderAudioBtn(); renderMarks(); initSplit(); renderDock();
+  renderLecturePos($("#lecPos"), id);
 
   const data = await loadLecture(id).catch(() => null);
   if (cur !== me) return;
@@ -649,7 +653,7 @@ document.addEventListener("keydown", (e) => {
   if (!cur?.player) return;
   if (e.shiftKey && e.key === "ArrowLeft") { e.preventDefault(); return ACTIONS.prevLec(); }
   if (e.shiftKey && e.key === "ArrowRight") { e.preventDefault(); return ACTIONS.nextLec(); }
-  if (/^[1-8]$/.test(e.key)) return setTab(TABS[+e.key - 1][0]);
+  if (/^[1-9]$/.test(e.key)) return setTab(TABS[+e.key - 1][0]);
   if (cur.tab === "quiz" && /^[oOxX]$/.test(e.key)) { e.preventDefault(); return cur.quizAnswer?.(/^[oO]$/.test(e.key)); }
   if (e.key === "0" && cur.tab === "map") return cur.mapHome?.();
   const act = KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key];
@@ -731,7 +735,8 @@ function renderTab() {
   } else if (t === "quiz") renderQuiz(body);
   else if (t === "mine") renderMine(body);
   else if (t === "ask") renderAsk(body);
-  if (t !== "map" && t !== "mine") linkLaws(body, SUBJECT_LAW[cur.lec.subject]);
+  else if (t === "links") renderLinksTab(body, cur.id, true);
+  if (t !== "map" && t !== "mine" && t !== "links") linkLaws(body, SUBJECT_LAW[cur.lec.subject]);
 }
 
 // ---------- 思维导图（markmap，Markdown 大纲 → 可折叠导图） ----------
@@ -1303,6 +1308,8 @@ function route() {
   if (r === "guide") return viewGuide();
   if (r === "exam") return viewExam({ app });
   if (r === "laws") return viewLaws(id, a2);
+  if (r === "sys") return viewSystem(id, a2);
+  if (r === "t") return viewTopic(id);
   if (r === "sync") return viewSync();
   if (r === "fav") return viewFav(id || "qa");
   if (["practice", "p", "a", "search"].includes(r) && ENV.api == null) return viewNeedLocal(r === "search" ? "搜索" : "答案练习");
@@ -1315,7 +1322,9 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("[data-t]");
   if (b && cur) seek(+b.dataset.t);
 });
-initPages({ app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, onLeave: (f) => leaveFns.push(f) });
+const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, onLeave: (f) => leaveFns.push(f) };
+initPages(ctx);
+initSystem(ctx);
 // 同步按钮
 function renderSyncBtn() {
   const b = $("#syncBtn"); if (!b) return;
