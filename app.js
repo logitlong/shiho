@@ -1,10 +1,10 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1bbd8feec8";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=1bbd8feec8";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=11b15e3e8e";
+import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=11b15e3e8e";
 import { ENV, apiUrl, detectEnv, probeLocal, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=1bbd8feec8";
-import { viewExam } from "./exam.js?v=1bbd8feec8";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=1bbd8feec8";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=1bbd8feec8";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=11b15e3e8e";
+import { viewExam } from "./exam.js?v=11b15e3e8e";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=11b15e3e8e";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=11b15e3e8e";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");

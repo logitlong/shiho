@@ -1,7 +1,7 @@
 // 讲次页以外的页面：答案练习（题目 / 作答 / 批改）、全文搜索、判例索引
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1bbd8feec8";
-import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=1bbd8feec8";
-import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=1bbd8feec8";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=11b15e3e8e";
+import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=11b15e3e8e";
+import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=11b15e3e8e";
 
 let X; // app.js 传进来的共用工具：app, $, esc, fmt, mdHtml, toast, pref, save, state(), inv(), onLeave
 export const initPages = (ctx) => (X = ctx);
@@ -44,19 +44,42 @@ export async function viewPractice() {
     <div class="row"><button class="act" id="newP">粘贴题目</button><button class="act" id="genP">AI 出题（按讲次范围）</button></div>
     <div id="formBox"></div>
     <div id="jobBox"></div>
-    <div class="section-t">题目</div><div id="pList"><div class="empty">读取中…</div></div>
+    <div class="section-t">过去问（法务省公开的论文式问题 + 出题趣旨・采点实感）
+      <span class="seg2" id="kkSw"><button data-k="shiho">司法試験</button><button data-k="yobi">予備試験</button></span></div>
+    <div id="kkBox"><div class="empty">读取中…</div></div>
+    <div class="section-t">自己的题目</div><div id="pList"><div class="empty">读取中…</div></div>
     <div class="section-t">作答记录</div><div id="aList"></div>`;
   let problems = [], answers = [];
+  let kk = X.pref.get("kakomon", "shiho");
+  const KK_SUBJ = ["kenpo", "minpo", "keiho", "minso", "keiso"];
+  // 过去问：年份 × 科目 的表。格子里：没做过 = 科目名；做过 = ✓ 或最高分
+  const renderKakomon = (best, cnt) => {
+    X.$("#kkSw").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === kk));
+    const ps = problems.filter((p) => p.source === "kakomon" && p.exam === kk);
+    if (!ps.length) { X.$("#kkBox").innerHTML = `<div class="empty">还没有导入。电脑上运行 <code>python3 tools/kakomon.py</code>。</div>`; return; }
+    const years = [...new Set(ps.map((p) => p.year))].sort((a, b) => b - a);
+    const cell = (p) => `<a href="#/p/${p.id}" class="kk-c ${cnt[p.id] ? "done" : ""}" title="${X.esc(p.title)}${p.hasKey ? "" : "（出题趣旨还没公布）"}">
+        ${best[p.id] != null ? `<b>${best[p.id]}</b>` : cnt[p.id] ? "✓" : "○"}${/融合/.test(p.title) ? "<small>融合</small>" : ""}</a>`;
+    const done = ps.filter((p) => cnt[p.id]).length;
+    X.$("#kkBox").innerHTML = `<p class="muted small">${kk === "shiho" ? "司法試験：每科 120 分、答案 8 页（平成18〜22年的民事系第2問是 240 分的融合大题）" : "予備試験：每科 70 分、答案 4 页"}。
+      做过 ${done} / ${ps.length} 题。出题趣旨在交卷后的批改页里看，批改时 AI 也会参考。</p>
+      <table class="kk-table"><tr><th></th>${KK_SUBJ.map((s) => `<th>${X.esc(subjTitle(s).replace("（親族・相続）", ""))}</th>`).join("")}</tr>
+      ${years.map((y) => `<tr><th>${y}<small>${y >= 2019 ? `R${y - 2018}` : `H${y - 1988}`}</small></th>${KK_SUBJ.map((s) =>
+        `<td>${ps.filter((p) => p.year === y && p.subject === s).map(cell).join("") || `<span class="muted">—</span>`}</td>`).join("")}</tr>`).join("")}</table>`;
+  };
+  X.$("#kkSw").onclick = (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k) { kk = k; X.pref.set("kakomon", k); load(); } };
   const load = async () => {
     [problems, answers] = await Promise.all([api("/api/problems"), api("/api/answers")]);
     const best = {}, cnt = {};
     for (const a of answers) { cnt[a.problem] = (cnt[a.problem] || 0) + 1; if (a.score != null) best[a.problem] = Math.max(best[a.problem] ?? 0, a.score); }
-    X.$("#pList").innerHTML = problems.length ? `<table class="list-table">${problems.map((p) => `<tr>
+    renderKakomon(best, cnt);
+    const mine = problems.filter((p) => p.source !== "kakomon");
+    X.$("#pList").innerHTML = mine.length ? `<table class="list-table">${mine.map((p) => `<tr>
         <td class="sj">${esc(subjTitle(p.subject))}</td>
         <td><a href="#/p/${p.id}">${esc(p.title)}</a> ${p.source === "ai" ? `<span class="tag">AI</span>` : ""}</td>
         <td class="num">${p.minutes} 分</td><td class="num">${cnt[p.id] ? `写过 ${cnt[p.id]} 次` : ""}</td>
         <td class="num">${best[p.id] != null ? `最高 ${best[p.id]}` : ""}</td></tr>`).join("")}</table>`
-      : `<div class="empty">还没有题目。可以粘贴过去问（筑波的入试题、予備試験の論文过去问），或者让 AI 按学过的讲次出题。</div>`;
+      : `<div class="empty">还没有。可以粘贴别的题目（答练、模试），或者让 AI 按学过的讲次出题。</div>`;
     const P = Object.fromEntries(problems.map((p) => [p.id, p]));
     X.$("#aList").innerHTML = answers.length ? `<table class="list-table">${answers.map((a) => `<tr>
         <td class="num" style="text-align:left">${dt(a.created)}</td>
