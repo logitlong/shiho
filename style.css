@@ -862,3 +862,12 @@ body:has(.study.focus:not(.audio)) main { padding-bottom: 0; }
 .g-who { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 0; }
 .g-who .seg2 button { font-size: 14px; }
 .g-who .seg2 b { font-variant-numeric: tabular-nums; }
+
+/* 顶栏：本地服务开关 */
+.tool.local-btn { width: auto; gap: 5px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.local-btn i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
+.local-btn.on i { background: #3fa66b; border-color: #3fa66b; }
+.local-btn.on { color: var(--ink); }
+.local-btn.starting i, .local-btn.stopping i { border-color: var(--accent); animation: localPulse 1s ease-in-out infinite; }
+@keyframes localPulse { 50% { opacity: .25; } }
+@media (max-width: 600px) { .local-btn span { display: none; } }

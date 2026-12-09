@@ -1,10 +1,10 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=df5c1c693f";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=df5c1c693f";
-import { ENV, apiUrl, detectEnv, probeLocal, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=df5c1c693f";
-import { viewExam } from "./exam.js?v=df5c1c693f";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=df5c1c693f";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=df5c1c693f";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=b7929d1a40";
+import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=b7929d1a40";
+import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=b7929d1a40";
+import { viewExam } from "./exam.js?v=b7929d1a40";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=b7929d1a40";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=b7929d1a40";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -22,12 +22,12 @@ const pref = {
 };
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 1400) {
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
   el.textContent = msg; el.style.opacity = 1;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.style.opacity = 0), 1400);
+  toastTimer = setTimeout(() => (el.style.opacity = 0), ms);
 }
 
 // ---------- 学习记录 ----------
@@ -1287,8 +1287,9 @@ function viewSync() {
 function viewNeedLocal(what) {
   app.innerHTML = `<div class="toc-head"><a class="link" href="#/">← 科目</a><h1>${what}</h1></div>
     <div class="empty">${what}要用到电脑上的本地服务（AI 批改用的是电脑上的 Claude / Gemini）。<br>
-    在电脑上运行 <code>npm start</code> 后，打开 <a class="link" href="http://localhost:4180/">http://localhost:4180</a>；
-    或者在这台电脑上开着本地服务时刷新这个页面（浏览器问「允许访问本地网络」时点允许）。</div>`;
+    <button class="act" id="needLocalStart" style="margin:14px 0">开启本地服务</button><br>
+    <span class="muted small">也可以点右上角的「本地服务」开关，或者在终端运行 <code>npm start</code>。浏览器问「允许访问本地网络」「要打开 ShihoLocal 吗」时都点允许。</span></div>`;
+  const b = $("#needLocalStart"); if (b) b.onclick = startLocal;
 }
 
 // ---------- 路由 ----------
@@ -1343,8 +1344,52 @@ $("#lawQ").onkeydown = (e) => {
   e.target.blur();
   location.hash = `#/search/${encodeURIComponent(v)}/`;
 };
+// 顶栏「本地服务」开关：开 = 打开 shiho-local://start（ShihoLocal.app 在后台启动 node server.mjs），关 = 让服务自己退出
+let localSt = "unknown";
+function renderLocalBtn() {
+  const b = $("#localBtn"); if (!b) return;
+  b.hidden = touchOnly();
+  b.className = `tool local-btn ${localSt}`;
+  b.title = { on: "本地服务开着：AI 批改、出题、搜索可以用。点一下关闭",
+    off: "本地服务关着（AI 批改、搜索用不了）。点一下开启", starting: "正在开启…", stopping: "正在关闭…", unknown: "本地服务" }[localSt];
+}
+async function refreshLocal() {
+  if (localSt === "starting" || localSt === "stopping") return;
+  localSt = (await checkLocal()) ? "on" : "off"; renderLocalBtn();
+}
+async function startLocal() {
+  if (localSt === "starting") return;
+  localSt = "starting"; renderLocalBtn();
+  location.href = "shiho-local://start"; // 浏览器第一次会问要不要打开 ShihoLocal
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (await checkLocal()) { localSt = "on"; renderLocalBtn(); toast("本地服务已开启"); route(); return; }
+  }
+  localSt = "off"; renderLocalBtn();
+  toast("没开起来：第一次要先在电脑上运行 zsh tools/install-launcher.sh 安装启动器；浏览器问是否打开 ShihoLocal 时点打开", 8000);
+}
+async function stopLocal() {
+  if (!confirm("关闭本地服务？AI 批改、出题、搜索会停用，要用时再点开启。")) return;
+  localSt = "stopping"; renderLocalBtn();
+  try {
+    let r = await shutdownLocal();
+    if (r.busy) {
+      if (!confirm(`还有 ${r.busy.join("、")} 在进行，现在关会中断。仍然关闭？`)) { localSt = "on"; renderLocalBtn(); return; }
+      r = await shutdownLocal(true);
+    }
+    localSt = "off"; renderLocalBtn(); toast("本地服务已关闭");
+    if (!ENV.local) route();
+  } catch (e) { localSt = "unknown"; await refreshLocal(); toast(`关闭失败：${e.message}`); }
+}
+$("#localBtn").onclick = () => (localSt === "on" ? stopLocal() : localSt === "off" || localSt === "unknown" ? startLocal() : null);
+// 别处（终端里 npm start / Ctrl+C）开关了，过一会儿顶栏也跟着变
+setInterval(() => { if (document.visibilityState === "visible" && !touchOnly()) refreshLocal(); }, 30_000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !touchOnly()) refreshLocal(); });
+
 await detectEnv();
-if (!ENV.local) probeLocal();
+if (!ENV.local) probeLocal().then((ok) => { localSt = ok ? "on" : "off"; renderLocalBtn(); });
+else { localSt = "on"; }
+renderLocalBtn();
 await Promise.all([loadState(), loadInventory()]);
 renderSyncBtn();
 route();

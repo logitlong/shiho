@@ -34,6 +34,27 @@ export async function probeLocal() {
   } catch {}
   return ENV.api != null;
 }
+// 现在本地服务开没开（顶栏开关用）。开着就把 ENV.api 指过去，关着就清掉
+export const touchOnly = () => matchMedia("(pointer: coarse)").matches && !matchMedia("(pointer: fine)").matches;
+export async function checkLocal() {
+  const base = ENV.local ? "" : LOCAL;
+  try {
+    const h = await fetch(`${base}/api/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) }).then((r) => r.json());
+    if (h.ok) { ENV.api = base; return h; }
+  } catch {}
+  ENV.api = null;
+  return null;
+}
+// 关闭本地服务。还有批改在跑时返回 {busy:[...]}，force 才强制关
+export async function shutdownLocal(force = false) {
+  const r = await fetch(`${ENV.local ? "" : LOCAL}/api/shutdown`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 409) return d;
+  if (!r.ok) throw new Error(d.error || r.status);
+  ENV.api = null;
+  return { ok: true };
+}
+
 // 需要本地服务的接口（搜索、答案练习、AI）
 export class NeedLocal extends Error {}
 export function apiUrl(path) {
