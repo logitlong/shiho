@@ -855,3 +855,10 @@ body:has(.study.focus:not(.audio)) main { padding-bottom: 0; }
 .kk-c small { font-size: 10px; margin-left: 2px; color: var(--accent); }
 #kkSw { margin-left: 12px; font-size: 13px; }
 @media (max-width: 600px) { #kkBox { overflow-x: auto; } .kk-table th, .kk-table td { padding: 3px 3px; } }
+
+/* 批改：选 AI、几份评分切换 */
+.ai-pick { display: inline-flex; gap: 8px; margin-right: 8px; font-size: 13px; color: var(--muted); }
+.ai-pick label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.g-who { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 0; }
+.g-who .seg2 button { font-size: 14px; }
+.g-who .seg2 b { font-variant-numeric: tabular-nums; }

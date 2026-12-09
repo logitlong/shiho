@@ -1,7 +1,7 @@
 // 讲次页以外的页面：答案练习（题目 / 作答 / 批改）、全文搜索、判例索引
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=11b15e3e8e";
-import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=11b15e3e8e";
-import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=11b15e3e8e";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=df5c1c693f";
+import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=df5c1c693f";
+import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=df5c1c693f";
 
 let X; // app.js 传进来的共用工具：app, $, esc, fmt, mdHtml, toast, pref, save, state(), inv(), onLeave
 export const initPages = (ctx) => (X = ctx);
@@ -16,6 +16,17 @@ const dt = (ms) => new Date(ms).toLocaleString("sv-SE").slice(0, 16);
 const subjSelect = (name, val = "") => `<select name="${name}">${SUBJECTS.map((s) => `<option value="${s.id}" ${s.id === val ? "selected" : ""}>${s.title}</option>`).join("")}</select>`;
 const subjTitle = (id) => SUBJECT_BY_ID[id]?.title || "";
 const mins = (sec) => `${Math.floor((sec || 0) / 60)} 分`;
+
+// 批改用的 AI（都是本机 CLI）：可以选一个或两个，两个就各出一份评分
+const AIS = { claude: "Claude", gemini: "Gemini" };
+const pickedAIs = () => { const v = X.pref.get("graders", ["claude"]); return Array.isArray(v) && v.some((k) => AIS[k]) ? v.filter((k) => AIS[k]) : ["claude"]; };
+const aiPick = (id) => `<span class="ai-pick" id="${id}" title="批改用的 AI。两个都选 = 各出一份评分，可以对照">${Object.entries(AIS).map(([k, n]) =>
+  `<label><input type="checkbox" value="${k}" ${pickedAIs().includes(k) ? "checked" : ""}>${n}</label>`).join("")}</span>`;
+const readPick = (id) => {
+  const v = [...X.$(`#${id}`).querySelectorAll("input:checked")].map((i) => i.value);
+  if (v.length) X.pref.set("graders", v);
+  return v;
+};
 
 // 答案用紙换算：1 行 30 字（半角算半个），1 页 23 行
 export const PER_LINE = 30, PER_PAGE = 23;
@@ -40,7 +51,7 @@ function every(ms, fn) { const h = setInterval(fn, ms); X.onLeave(() => clearInt
 export async function viewPractice() {
   const { app, esc } = X;
   app.innerHTML = `<div class="toc-head"><a class="link" href="#/">← 科目</a><h1>答案练习</h1>
-    <span class="muted small">CBT 打字（答案用紙换算 23 行 × 30 字）或 手写拍照，交给 Codex 批改</span></div>
+    <span class="muted small">CBT 打字（答案用紙换算 23 行 × 30 字）或 手写拍照，交给 Claude / Gemini 批改（可以选一个或两个）</span></div>
     <div class="row"><button class="act" id="newP">粘贴题目</button><button class="act" id="genP">AI 出题（按讲次范围）</button></div>
     <div id="formBox"></div>
     <div id="jobBox"></div>
@@ -124,7 +135,7 @@ export async function viewPractice() {
         <label>从 <select name="from"></select></label><label>到 <select name="to"></select></label>
         <label>时间 <input name="minutes" type="number" value="60" min="10" style="width:60px"> 分</label>
         <button class="act">开始出题</button><button type="button" class="link" id="cancel">取消</button></div>
-      <p class="muted small">用这些讲的日文笔记和论证卡片，让 Codex 出一道事例问题（附出题趣旨，作答后才显示）。只能选已经生成笔记的讲。</p></form>`;
+      <p class="muted small">用这些讲的日文笔记和论证卡片，让 Claude 出一道事例问题（附出题趣旨，作答后才显示）。只能选已经生成笔记的讲。</p></form>`;
     const f = X.$("#gf");
     const fill = () => {
       const ls = opts(f.subject.value);
@@ -171,7 +182,7 @@ export async function viewProblem(pid) {
           <span class="timer" id="timer">0:00</span><span class="muted small">/ ${p.minutes}:00</span>
           <button id="tBtn">开始计时</button><button class="muted small" id="tReset">归零</button>
           <span class="sp"></span>
-          <button class="act" id="submit">交卷并批改</button>
+          ${aiPick("aiP")}<button class="act" id="submit">交卷并批改</button>
         </div>
         <div id="ansArea"></div>
       </div>
@@ -247,12 +258,14 @@ export async function viewProblem(pid) {
   $("#submit").onclick = async () => {
     if (dr.mode === "cbt" && !dr.text.trim()) return X.toast("答案是空的");
     if (dr.mode === "hand" && !images.length) return X.toast("还没有照片");
-    if (!confirm("交卷？交卷后会马上开始 AI 批改（2–5 分钟）。")) return;
+    const ai = readPick("aiP");
+    if (!ai.length) return X.toast("至少选一个批改的 AI");
+    if (!confirm(`交卷？交卷后马上用 ${ai.map((k) => AIS[k]).join(" + ")} 批改（2–5 分钟）。`)) return;
     pause();
     $("#submit").disabled = true; $("#submit").textContent = "上传中…";
     try {
       const a = await api("/api/answers", { method: "POST", body: { problem: pid, mode: dr.mode, text: dr.mode === "cbt" ? dr.text : "", memo: dr.memo, sec: Math.round(dr.sec), images: dr.mode === "hand" ? images : [] } });
-      await api(`/api/answers/${a.id}/grade`, { method: "POST" });
+      await api(`/api/answers/${a.id}/grade`, { method: "POST", body: { ai } });
       const S2 = X.state(); S2.days[X.today()] = (S2.days[X.today()] || 0) + Math.round(dr.sec);
       S2.drafts[pid] = { text: "", memo: "", sec: 0, mode: dr.mode }; X.save(); // 不删除，清空：删除的话别的设备同步时会把草稿带回来
       location.hash = `#/a/${a.id}`;
@@ -286,12 +299,24 @@ function shrink(file, max = 2000) {
 // =====================================================================
 // 批改结果
 // =====================================================================
-export async function viewAnswer(aid) {
+export async function viewAnswer(aid, by) {
   const { app, esc, $, mdHtml } = X;
   let a;
   try { a = await api(`/api/answers/${aid}`); } catch { app.innerHTML = `<div class="empty">没有这份答案。<a class="link" href="#/practice">返回</a></div>`; return; }
   const p = await api(`/api/problems/${a.problem}`).catch(() => ({ title: "（题目已删）", text: "", key: "" }));
-  const g = a.grade;
+  // 几个 AI 的评分：a.grades = {claude: {...}, gemini: {...}}（以前的答案只有 a.grade）
+  const gs = a.grades || (a.grade ? { [a.grade.by || "claude"]: a.grade } : {});
+  const who = Object.keys(gs).sort((x, y) => Object.keys(AIS).indexOf(x) - Object.keys(AIS).indexOf(y)); // Claude 在前
+  const cur = gs[by] ? by : who[0];
+  const g = gs[cur];
+  const pending = a.grading ? a.gradingWho || [] : [];
+  const errs = Object.entries(a.gradeErrors || {});
+  const scores = who.map((k) => gs[k].score).filter((x) => x != null);
+  const whoBar = who.length > 1 || pending.length || errs.length ? `<div class="g-who">
+      ${who.length > 1 ? `<span class="seg2" id="whoSw">${who.map((k) => `<button data-by="${k}" class="${k === cur ? "on" : ""}">${AIS[k] || k} <b>${gs[k].score ?? "-"}</b> ${esc(gs[k].grade || "")}</button>`).join("")}</span>` : ""}
+      ${who.length > 1 && scores.length > 1 ? `<span class="muted small">平均 ${Math.round(scores.reduce((x, y) => x + +y, 0) / scores.length)} 分</span>` : ""}
+      ${pending.filter((k) => !gs[k] || a.grading).map((k) => `<span class="muted small">${AIS[k] || k} 批改中…</span>`).join("")}
+      ${errs.map(([k, e]) => `<span class="small" style="color:var(--accent)">${esc(e)}</span>`).join("")}</div>` : "";
   // 我的答案里，被点评的句子标出来
   let mine = esc(a.mode === "hand" ? g?.transcript || "" : a.text);
   (g?.comments || []).forEach((c, i) => {
@@ -314,7 +339,7 @@ export async function viewAnswer(aid) {
         <div class="section-t">复盘（自己写）</div>
         <textarea id="review" placeholder="这次哪里没想到？下次怎么写？" style="min-height:120px">${esc(a.review || "")}</textarea>
       </div>
-      <div id="gradeBox">${g ? `
+      <div id="gradeBox">${g ? `${whoBar}
         <div class="score"><b>${g.score ?? "-"}</b><span>/ 100</span><em>${esc(g.grade || "")}</em></div>
         <table class="rubric">${(g.rubric || []).map((r) => `<tr><th>${esc(r.k)}</th><td>${bar(+r.s || 0)}</td><td>${esc(r.c || "")}</td></tr>`).join("")}</table>
         ${g.zh ? `<div class="zh-sum">${esc(g.zh)}</div>` : ""}
@@ -323,10 +348,11 @@ export async function viewAnswer(aid) {
         ${g.outline ? `<h3 class="gh">参考构成</h3><div class="md ja">${mdHtml(g.outline)}</div>` : ""}
         ${g.sample ? `<details class="pr-detail"><summary>参考答案</summary><div class="my-ans">${esc(g.sample)}</div></details>` : ""}
         ${p.key ? `<details class="pr-detail"><summary>出题趣旨 / 采点要点</summary><div class="md ja">${mdHtml(p.key)}</div></details>` : ""}
-        <p class="muted small">AI 批改只作参考：规范和判例要和教科书、百選核对。<button class="link" id="regrade">重新批改</button></p>`
-      : a.grading ? `<div class="empty">批改中…（Codex 通常 2–5 分钟，可以先去做别的，回来再看）</div>`
-      : a.gradeError ? `<div class="empty">批改失败：${esc(a.gradeError)}<br><button class="act" id="regrade">再试一次</button></div>`
-      : `<div class="empty">还没批改。<button class="act" id="regrade">AI 批改</button></div>`}
+        <p class="muted small">这一份是 ${AIS[cur] || cur} 批改的。AI 批改只作参考：规范和判例要和教科书、百選核对。</p>
+        <p class="muted small">${a.grading ? "" : `${aiPick("aiR")}<button class="link" id="regrade">用选的 AI 重新批改</button>`}</p>`
+      : a.grading ? `<div class="empty">${(a.gradingWho || ["AI"]).map((k) => AIS[k] || k).join(" + ")} 批改中…（通常 2–5 分钟，可以先去做别的，回来再看）</div>`
+      : a.gradeError || errs.length ? `<div class="empty">批改失败：${esc(a.gradeError || errs.map(([, e]) => e).join(" / "))}<br>${aiPick("aiR")}<button class="act" id="regrade">再试一次</button></div>`
+      : `<div class="empty">还没批改。${aiPick("aiR")}<button class="act" id="regrade">AI 批改</button></div>`}
       </div>
     </div>`;
   linkLaws($("#aq"), SUBJECT_LAW[p.subject]);
@@ -336,15 +362,21 @@ export async function viewAnswer(aid) {
   X.onLeave(() => clearTimeout(rt));
   const rg = $("#regrade");
   if (rg) rg.onclick = async () => {
-    if (g && !confirm("重新批改会覆盖这次结果。继续？")) return;
-    try { await api(`/api/answers/${aid}/grade`, { method: "POST" }); viewAnswer(aid); } catch (e) { X.toast(e.message); }
+    const ai = readPick("aiR");
+    if (!ai.length) return X.toast("至少选一个批改的 AI");
+    const over = ai.filter((k) => gs[k]);
+    if (over.length && !confirm(`${over.map((k) => AIS[k]).join("、")} 的这次结果会被覆盖。继续？`)) return;
+    try { await api(`/api/answers/${aid}/grade`, { method: "POST", body: { ai } }); viewAnswer(aid, cur); } catch (e) { X.toast(e.message); }
   };
+  const ws = $("#whoSw");
+  if (ws) ws.onclick = (e) => { const k = e.target.closest("[data-by]")?.dataset.by; if (k && k !== cur) viewAnswer(aid, k); };
   $("#delA").onclick = async () => { if (confirm("删除这份答案（含照片）？")) { await api(`/api/answers/${aid}`, { method: "DELETE" }); location.hash = "#/practice"; } };
   if (a.grading) {
     const started = Date.now();
     const h = every(5000, async () => {
       const b = await api(`/api/answers/${aid}`).catch(() => null);
-      if (b && !b.grading) { clearInterval(h); if (location.hash === `#/a/${aid}`) viewAnswer(aid); }
+      // 全部批完，或者其中一个先批完，都刷新一次
+      if (b && (!b.grading || (b.gradingWho || []).length !== pending.length)) { clearInterval(h); if (location.hash === `#/a/${aid}`) viewAnswer(aid, cur); }
       else if (Date.now() - started > 20 * 60e3) clearInterval(h);
     });
   }
@@ -476,7 +508,7 @@ const GUIDE = [
 </ol>`],
   ["关于 AI 生成的内容", `
 <p>论点网（论点和它们之间的关系）是 Claude 根据各讲的导图、论证卡片、判例汇总生成的，可能有遗漏或不够准的关系，觉得不对时以讲义为准。</p>
-<p>笔记、导图、论证、判例、○× 题和答案批改都是 Codex（ChatGPT）根据讲座字幕生成的，讲座以外补充的内容标了【補足】。<b>判例的日期、百選编号、细节规范请和教科书、判例百選核对后再背。</b>还没生成的讲会显示「还没有」。ChatGPT 额度用完时生成和批改会暂停，几个小时后恢复。</p>
+<p>笔记、导图、论证、判例、○× 题是 Codex（ChatGPT）根据讲座字幕生成的，答案批改用 Claude / Gemini（本机 CLI），讲座以外补充的内容标了【補足】。<b>判例的日期、百選编号、细节规范请和教科书、判例百選核对后再背。</b>还没生成的讲会显示「还没有」。额度用完时生成和批改会暂停，几个小时后恢复。</p>
 <p class="muted small">这个网站只给自己学习用，不要公开发布。</p>`],
 ];
 export function viewGuide() {

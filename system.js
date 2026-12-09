@@ -2,9 +2,9 @@
 //   #/sys/<科目>[/<节点>]   科目体系图：法律的 編・章・節 → 讲次 → 论点
 //   #/t/<论点id>            论点页：讲到它的讲次、条文、判例、和其他论点的关系
 // 数据：loadSystem()（tools/graph.mjs，条文 ↔ 讲次）、loadTopics()（tools/topics.mjs，论点网）
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=11b15e3e8e";
-import { loadSystem, loadTopics } from "./store.js?v=11b15e3e8e";
-import { linkLaws, SUBJECT_LAW } from "./laws.js?v=11b15e3e8e";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=df5c1c693f";
+import { loadSystem, loadTopics } from "./store.js?v=df5c1c693f";
+import { linkLaws, SUBJECT_LAW } from "./laws.js?v=df5c1c693f";
 
 let X;
 export const initSystem = (ctx) => (X = ctx);

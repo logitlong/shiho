@@ -1,10 +1,10 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=11b15e3e8e";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=11b15e3e8e";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=df5c1c693f";
+import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=df5c1c693f";
 import { ENV, apiUrl, detectEnv, probeLocal, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=11b15e3e8e";
-import { viewExam } from "./exam.js?v=11b15e3e8e";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=11b15e3e8e";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=11b15e3e8e";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=df5c1c693f";
+import { viewExam } from "./exam.js?v=df5c1c693f";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=df5c1c693f";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=df5c1c693f";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -1010,7 +1010,7 @@ function initSplit() {
 const asking = new Set(); // 正在等回答的 id（只在这次打开页面期间有效）
 function qaHtml(m, i) {
   const a = m.a ? mdHtml(m.a)
-    : asking.has(m.id) ? `<span class="muted">思考中…（Codex，通常 20〜60 秒）</span>`
+    : asking.has(m.id) ? `<span class="muted">思考中…（Claude，通常 20〜60 秒）</span>`
     : `<span class="muted">${m.err ? `失败：${esc(m.err)}` : "没有收到回答"}</span> <button class="act" data-retry="${i}">重试</button>`;
   return `<div class="qa" data-mi="${i}">
     <div class="qa-q"><span class="who">问</span><div class="qtext">${esc(m.q)}</div>
@@ -1286,7 +1286,7 @@ function viewSync() {
 }
 function viewNeedLocal(what) {
   app.innerHTML = `<div class="toc-head"><a class="link" href="#/">← 科目</a><h1>${what}</h1></div>
-    <div class="empty">${what}要用到电脑上的本地服务（AI 批改用的是电脑上的 Codex）。<br>
+    <div class="empty">${what}要用到电脑上的本地服务（AI 批改用的是电脑上的 Claude / Gemini）。<br>
     在电脑上运行 <code>npm start</code> 后，打开 <a class="link" href="http://localhost:4180/">http://localhost:4180</a>；
     或者在这台电脑上开着本地服务时刷新这个页面（浏览器问「允许访问本地网络」时点允许）。</div>`;
 }
