@@ -163,9 +163,16 @@ export function loadTopics(subj) {
     .catch(() => { delete topicsP[subj]; return null; }));
 }
 
+// 重点出处表（tools/rank.mjs 生成）：没生成过返回 null
+let rankP = null;
+export function loadRank() {
+  return (rankP ||= (ENV.local ? fetch("/api/rank").then((r) => r.json()) : ghCfg() ? repoJSON("data/index/rank.json") : Promise.resolve(null))
+    .then((r) => { if (!r) rankP = null; return r; }, () => { rankP = null; return null; }));
+}
+
 // ---------- 学习记录 ----------
 // S = { lectures:{讲id:{pos,dur,done,note,marks,at}}, cards:{"讲id#i":{…}}, quiz:{"讲id#i":{…}}, drafts:{题id:{…}},
-//       lawStar:{"法令id:条":{on}}, chat:{讲id:{msgs:[{id,q,a,vt,at,fav}]}}, days:{日期:秒}, resetAt, resetSubj:{科目:时间} }
+//       lawStar:{"法令id:条":{on}}, chat:{讲id:{msgs:[{id,q,a,vt,at,fav}]}}, days:{日期:秒}, aiPlan:{master,month,week,day,…}（见 plan.js）, resetAt, resetSubj:{科目:时间} }
 // 每条记录带修改时间 t，合并时各取较新的一份。
 const COLLS = ["lectures", "cards", "quiz", "drafts", "lawStar", "chat"];
 export function norm(s) {
@@ -230,6 +237,13 @@ export function merge(a, b) {
     }
   }
   for (const [d, n] of Object.entries(b.days)) out.days[d] = Math.max(out.days[d] || 0, n);
+  // AI 学习规划（总规划 / 本月 / 本周 / 今天）各层取新的；调整记录合起来
+  const pa = a.aiPlan || {}, pb = b.aiPlan || {}, ap = {};
+  for (const k of ["master", "month", "week", "day", "pendingMaster"]) { const x = pa[k], y = pb[k]; const v = (y?.t || 0) > (x?.t || 0) ? y : x; if (v && !(R && (v.t || 0) <= R)) ap[k] = v; }
+  if (ap.pendingMaster && (ap.master?.t || 0) > ap.pendingMaster.t) delete ap.pendingMaster; // 别的设备已经重做 / 采用了
+  const ch = new Map(); for (const c of [...(pa.changes || []), ...(pb.changes || [])]) ch.set(c.t, c);
+  if (ch.size) ap.changes = [...ch.values()].sort((x, y) => x.t - y.t).slice(-50);
+  if (Object.keys(ap).length) out.aiPlan = ap; else delete out.aiPlan;
   return out;
 }
 // 在本机执行重置。subj 为空 = 全部。keepNotes = 保留书签和自己写的笔记（保留的部分算作新记录）

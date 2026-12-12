@@ -1,7 +1,7 @@
 // 讲次页以外的页面：答案练习（题目 / 作答 / 批改）、全文搜索、判例索引
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=b7929d1a40";
-import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=b7929d1a40";
-import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=b7929d1a40";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=292c715931";
+import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=292c715931";
+import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=292c715931";
 
 let X; // app.js 传进来的共用工具：app, $, esc, fmt, mdHtml, toast, pref, save, state(), inv(), onLeave
 export const initPages = (ctx) => (X = ctx);
@@ -453,7 +453,7 @@ export async function viewCases(q0 = "") {
 const GUIDE = [
   ["先看这里：一天怎么学", `
 <ol class="steps">
-  <li><b>打开首页</b>，看「每日计划」：今天该看多少分钟（按剩余视频 ÷ 离入试的天数算，最后 60 天留给做题）。点「接着看」回到上次的位置。</li>
+  <li><b>打开首页</b>，看「每日计划」：今天该看多少分钟（按剩余视频 ÷ 离入试的天数算，最后 60 天留给做题）。点「接着看」回到上次的位置。下面的「学习规划」是 AI 排的：先在电脑上（开着本地服务）做一次「总规划」，之后每天打开首页会自动排好本月、本周、今天；情况变了就在输入框里说一句，点「调整规划」。</li>
   <li><b>看一讲视频</b>（一个科目从第 1 講按顺序来）。边看边按 <kbd>B</kbd> 加书签、<kbd>H</kbd> 标难点、<kbd>N</kbd> 记笔记。</li>
   <li><b>看完马上做 ○×</b>（右侧「○×」标签，按 <kbd>O</kbd> / <kbd>X</kbd> 回答），5 分钟检查听懂没有。</li>
   <li><b>读笔记</b>：先读中文讲义弄懂，再读日文笔记（考试用的说法）。导图用来看整体结构。</li>

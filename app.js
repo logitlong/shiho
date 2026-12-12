@@ -1,10 +1,12 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=b7929d1a40";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=b7929d1a40";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=292c715931";
+import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=292c715931";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState } from "./store.js?v=b7929d1a40";
-import { viewExam } from "./exam.js?v=b7929d1a40";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=b7929d1a40";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=b7929d1a40";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=292c715931";
+import { viewExam } from "./exam.js?v=292c715931";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=292c715931";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=292c715931";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=292c715931";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=292c715931";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -228,7 +230,8 @@ function viewHome() {
   const c = cfg();
   const studyDays = Math.max(1, days - c.reserve);
   const auto = Math.max(1, Math.round(left / studyDays / 60));
-  const goal = c.daily || auto;
+  const pt = plannedToday(); // 有 AI 排的今天任务时，今天的目标用它的合计时间
+  const goal = pt?.mins || c.daily || auto;
   const todayMin = Math.round((S.days[today()] || 0) / 60);
   const pct = Math.min(100, (todayMin / goal) * 100);
   const total = SUBJECTS.reduce((a, s) => a + s.dur, 0);
@@ -248,13 +251,15 @@ function viewHome() {
         <div class="tg-num"><b>${todayMin}</b><span>/ ${goal} 分钟</span></div>
         <div class="tg-bar"><i style="width:${pct}%"></i></div>
         <div class="tg-sub">${todayMin >= goal ? "今天的目标完成了" : `还差 ${goal - todayMin} 分钟（1.5 倍速约 ${Math.round((goal - todayMin) / 1.5)} 分钟）`}　·　连续学习 ${streakDays()} 天</div>
-        <div class="tg-note">${c.daily ? `自己设定的目标。按剩余视频平均要每天 ${auto} 分钟` : `每天 ${goal} 分钟 = 剩余视频 ${hrs(left)} 小时 ÷ ${studyDays} 天`}（离入试 ${days} 天，最后 ${c.reserve} 天留给做题和复习）　<a class="link" href="javascript:void 0" onclick="event.stopPropagation();document.getElementById('setBtn').click()">修改</a></div>
+        <div class="tg-note">${pt?.mins ? `今天的目标来自下面的学习规划（${pt.done}/${pt.all} 项完成）。` : ""}${c.daily ? `自己设定的目标。按剩余视频平均要每天 ${auto} 分钟` : `每天 ${goal} 分钟 = 剩余视频 ${hrs(left)} 小时 ÷ ${studyDays} 天`}（离入试 ${days} 天，最后 ${c.reserve} 天留给做题和复习）　<a class="link" href="javascript:void 0" onclick="event.stopPropagation();document.getElementById('setBtn').click()">修改</a></div>
       </div>
       <div class="today-todo">
         <div class="section-t">接下来</div>
         ${todo.map((x) => `<a class="todo" href="${x.href}"><span class="k">${x.k}</span><span class="t">${esc(x.t)}</span><span class="m">${esc(x.m)}</span><span class="go">→</span></a>`).join("")}
       </div>
     </section>
+
+    <div id="aipWrap">${planHtml()}</div>
 
     ${heatHtml()}
 
@@ -271,6 +276,7 @@ function viewHome() {
           <span class="go">→</span></a>`;
       }).join("")}
     </div>`;
+  bindPlan();
 }
 function streakDays() {
   const dk = (d) => d.toLocaleDateString("sv-SE");
@@ -321,25 +327,35 @@ function heatHtml() {
 }
 
 // ---------- 讲次目录 ----------
+// 重点出处表（司法試験・予備試験・筑波的出题、讲师说的ランク、加藤的一覧）：后台读一次，读到后目录页重画
+let RANK = null;
+let tocSel = [], tocMode = "and";
 function viewSubject(id) {
   const s = SUBJECT_BY_ID[id];
   if (!s) return viewHome();
   const st = subjStat(s);
   const has = (k, lid) => INV[k].includes(lid);
+  const RL = RANK?.lectures || {};
+  const shown = s.lectures.filter((l) => passes(RL[l.id], tocSel, tocMode));
+  const left = shown.filter((l) => !S.lectures[l.id]?.done).reduce((a, l) => a + l.dur, 0);
   app.innerHTML = `
     <div class="toc-head"><a class="link" href="#/">← 科目</a><h1>${s.title}</h1>
       <span class="muted small">学完 ${st.done} / ${st.total}　·　剩 ${hrs(st.left)} 小时　·　有字幕 ${s.lectures.filter((l) => has("subs", l.id)).length}</span>
-      <a class="act" href="#/sys/${s.id}" style="margin-left:auto">体系图 →</a></div>
+      <a class="act" href="#/sys/${s.id}" style="margin-left:auto">体系图 →</a><a class="act" href="#/rank/${s.id}">重点 →</a></div>
+    ${RANK ? filterBar(tocSel, tocMode) + (tocSel.length ? `<div class="muted small" style="margin:4px 0 10px">符合的 ${shown.length} 講，没学完的还剩 ${hrs(left)} 小时。标记的意思：司 / 予 / 筑 = 这一讲的论点在司法試験 / 予備試験 / 筑波出过几次；A+・A・B+・B・C = 讲师讲课时说的ランク；加 = 加藤ゼミ的频出论点。</div>` : "") : ""}
     <ul class="toc">
-      ${s.lectures.map((l) => {
+      ${shown.map((l) => {
         const r = S.lectures[l.id];
         const st = r?.done ? `<span class="st done">●</span>` : r?.pos > 5 ? `<span class="st part" title="看到 ${fmt(r.pos)}">◐</span>` : `<span class="st">○</span>`;
         const h = (k, c) => (has(k, l.id) ? `<b>${c}</b>` : c);
         return `<li><a href="#/l/${l.id}">${st}<span class="n">第${l.n}講</span><span class="tt">${esc(l.title)}</span>
+          <span class="rks">${lecBadges(RL[l.id])}</span>
           <span class="len">${Math.round(l.dur / 60)}分</span>
           <span class="has">${h("subs", "字")}${h("notes", "记")}${h("maps", "图")}${h("cards", "卡")}</span></a></li>`;
       }).join("")}
     </ul>`;
+  const bar = app.querySelector(".rk-bar");
+  if (bar) bar.onclick = (ev) => { const r = clickBar(ev, tocSel, tocMode); if (r) { [tocSel, tocMode] = r; const y = scrollY; viewSubject(id); scrollTo(0, y); } };
 }
 
 // ---------- YouTube ----------
@@ -1311,6 +1327,7 @@ function route() {
   if (r === "laws") return viewLaws(id, a2);
   if (r === "sys") return viewSystem(id, a2);
   if (r === "t") return viewTopic(id);
+  if (r === "rank") return viewRank(id);
   if (r === "sync") return viewSync();
   if (r === "fav") return viewFav(id || "qa");
   if (["practice", "p", "a", "search"].includes(r) && ENV.api == null) return viewNeedLocal(r === "search" ? "搜索" : "答案练习");
@@ -1326,6 +1343,8 @@ app.addEventListener("click", (e) => {
 const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, onLeave: (f) => leaveFns.push(f) };
 initPages(ctx);
 initSystem(ctx);
+initPlan({ ...ctx, cfg, dueCards, rank: () => RANK });
+initRank(ctx);
 // 同步按钮
 function renderSyncBtn() {
   const b = $("#syncBtn"); if (!b) return;
@@ -1393,6 +1412,8 @@ renderLocalBtn();
 await Promise.all([loadState(), loadInventory()]);
 renderSyncBtn();
 route();
+// 重点出处表：后台读，读到后讲次目录页重画一次（加上出处标记和筛选）
+loadRank().then((r) => { RANK = r; if (r && location.hash.startsWith("#/s/")) route(); });
 if (ghCfg()) doSync();
 setInterval(() => { if (ghCfg() && document.visibilityState === "visible") doSync(); }, 180_000);
 // 离开 / 切到后台时马上同步一次

@@ -2,9 +2,10 @@
 //   #/sys/<科目>[/<节点>]   科目体系图：法律的 編・章・節 → 讲次 → 论点
 //   #/t/<论点id>            论点页：讲到它的讲次、条文、判例、和其他论点的关系
 // 数据：loadSystem()（tools/graph.mjs，条文 ↔ 讲次）、loadTopics()（tools/topics.mjs，论点网）
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=b7929d1a40";
-import { loadSystem, loadTopics } from "./store.js?v=b7929d1a40";
-import { linkLaws, SUBJECT_LAW } from "./laws.js?v=b7929d1a40";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=292c715931";
+import { loadSystem, loadTopics } from "./store.js?v=292c715931";
+import { linkLaws, SUBJECT_LAW } from "./laws.js?v=292c715931";
+import { topicEvidence } from "./rank.js?v=292c715931";
 
 let X;
 export const initSystem = (ctx) => (X = ctx);
@@ -192,6 +193,7 @@ export async function viewTopic(id) {
   const pos = sub && t.node >= 0 ? nodePath(sub, t.node).map((i) => `<a href="#/sys/${subj}/${i}">${esc(sub.nodes[i].t)}</a>`).join(`<span class="sep">›</span>`) : "";
   // 同一位置的其他论点
   const near = (T.byNode[t.node] || []).filter((x) => x.id !== t.id);
+  const evidence = await topicEvidence(t.id); // 重点出处：司法試験・筑波出过几次、讲师说的ランク
   app.innerHTML = `<div class="toc-head"><a class="link" href="#/sys/${subj}/${t.node >= 0 ? t.node : ""}">← ${esc(s.title)} 体系图</a></div>
     <div class="tp-page">
       <div class="tp-main">
@@ -201,6 +203,7 @@ export async function viewTopic(id) {
         ${pos ? `<div class="tp-pos"><span class="pos-k">体系</span><span class="crumbs">${pos}</span></div>` : ""}
         <p class="tp-sum">${esc(t.summary)}</p>
         ${t.zh ? `<p class="tp-zh">${esc(t.zh)}</p>` : ""}
+        ${evidence}
         ${t.arts.length ? `<div class="tp-sec"><div class="lk-h">条文</div><div class="lk-arts">${t.arts.map((a) => `<span class="art">${artText(a, law)}</span>`).join("")}</div></div>` : ""}
         <div class="tp-sec"><div class="lk-h">讲到它的讲次<span class="muted small">深色 = 正面讲，淡色 = 顺带提到</span></div>
           ${t.lectures.map((y) => lecLink(y.id, y.t, y.main ? "" : "minor")).join("")}</div>
