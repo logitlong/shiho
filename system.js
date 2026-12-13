@@ -2,10 +2,10 @@
 //   #/sys/<科目>[/<节点>]   科目体系图：法律的 編・章・節 → 讲次 → 论点
 //   #/t/<论点id>            论点页：讲到它的讲次、条文、判例、和其他论点的关系
 // 数据：loadSystem()（tools/graph.mjs，条文 ↔ 讲次）、loadTopics()（tools/topics.mjs，论点网）
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=292c715931";
-import { loadSystem, loadTopics } from "./store.js?v=292c715931";
-import { linkLaws, SUBJECT_LAW } from "./laws.js?v=292c715931";
-import { topicEvidence } from "./rank.js?v=292c715931";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1bc4cdbee5";
+import { loadSystem, loadTopics } from "./store.js?v=1bc4cdbee5";
+import { linkLaws, SUBJECT_LAW, lectureLaw } from "./laws.js?v=1bc4cdbee5";
+import { topicEvidence } from "./rank.js?v=1bc4cdbee5";
 
 let X;
 export const initSystem = (ctx) => (X = ctx);
@@ -81,7 +81,7 @@ export async function renderLinksTab(body, id, seekable) {
   body.innerHTML = `<div class="empty">读取中…</div>`;
   const [sys, T] = await Promise.all([loadSystem().catch(() => null), topicsOf(lec.subject)]);
   const x = sys?.subjects?.[lec.subject]?.lec?.[id];
-  const law = SUBJECT_LAW[lec.subject];
+  const law = lectureLaw(lec);
   let html = "";
   const mine = (T?.byLec[id] || []).slice().sort((a, b) => (b.main - a.main) || ((a.at ?? 1e9) - (b.at ?? 1e9)));
   if (mine.length) {

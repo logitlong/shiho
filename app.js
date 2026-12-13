@@ -1,12 +1,12 @@
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=292c715931";
-import { linkLaws, lookupLaw, SUBJECT_LAW } from "./laws.js?v=292c715931";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1bc4cdbee5";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=1bc4cdbee5";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=292c715931";
-import { viewExam } from "./exam.js?v=292c715931";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=292c715931";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=292c715931";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=292c715931";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=292c715931";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=1bc4cdbee5";
+import { viewExam } from "./exam.js?v=1bc4cdbee5";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=1bc4cdbee5";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=1bc4cdbee5";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=1bc4cdbee5";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=1bc4cdbee5";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -226,7 +226,7 @@ function viewHome() {
   const due = dueCards().length;
   const wrong = Object.values(S.quiz || {}).filter((v) => v.last === false).length;
   // 今日计划：剩余视频时长 ÷ 天数（最后 60 天留给做题复习）
-  const left = SUBJECTS.reduce((a, s) => a + subjStat(s).left, 0);
+  const left = NYUSHI_SUBJECTS.reduce((a, s) => a + subjStat(s).left, 0);
   const c = cfg();
   const studyDays = Math.max(1, days - c.reserve);
   const auto = Math.max(1, Math.round(left / studyDays / 60));
@@ -234,8 +234,9 @@ function viewHome() {
   const goal = pt?.mins || c.daily || auto;
   const todayMin = Math.round((S.days[today()] || 0) / 60);
   const pct = Math.min(100, (todayMin / goal) * 100);
-  const total = SUBJECTS.reduce((a, s) => a + s.dur, 0);
-  const doneAll = SUBJECTS.reduce((a, s) => a + subjStat(s).done, 0), lecAll = SUBJECTS.reduce((a, s) => a + s.lectures.length, 0);
+  const total = NYUSHI_SUBJECTS.reduce((a, s) => a + s.dur, 0);
+  const doneAll = NYUSHI_SUBJECTS.reduce((a, s) => a + subjStat(s).done, 0), lecAll = NYUSHI_SUBJECTS.reduce((a, s) => a + s.lectures.length, 0);
+  const later = SUBJECTS.filter((s) => s.nyushi === false);
   const todo = [
     ll && !S.lectures[ll.id]?.done ? { href: `#/l/${ll.id}`, k: "接着看", t: `${SUBJECT_BY_ID[ll.subject].title}　第${ll.n}講　${ll.title}`, m: `看到 ${fmt(last[1].pos)}` } : null,
     nextLec ? { href: `#/l/${nextLec.id}`, k: "下一讲", t: `${SUBJECT_BY_ID[nextLec.subject].title}　第${nextLec.n}講　${nextLec.title}`, m: `${Math.round(nextLec.dur / 60)} 分钟` } : null,
@@ -264,8 +265,12 @@ function viewHome() {
     ${heatHtml()}
 
     <div class="section-t">入试科目<span class="muted small" style="font-weight:400;letter-spacing:0;margin-left:12px">学完 ${doneAll} / ${lecAll} 講 · 全部按原速约 ${hrs(total)} 小时（1.5 倍速约 ${hrs(total / 1.5)} 小时）</span></div>
-    <div class="subj-list">
-      ${SUBJECTS.map((s) => {
+    <div class="subj-list">${subjRows(NYUSHI_SUBJECTS)}</div>
+    ${later.length ? `<div class="section-t">司法考试科目<span class="muted small" style="font-weight:400;letter-spacing:0;margin-left:12px">入试不考，不算进每日目标 · 全部按原速约 ${hrs(later.reduce((a, s) => a + s.dur, 0))} 小时</span></div>
+    <div class="subj-list">${subjRows(later)}</div>` : ""}`;
+  bindPlan();
+}
+const subjRows = (list) => list.map((s) => {
         const st = subjStat(s);
         const p = st.total ? (st.done / st.total) * 100 : 0;
         return `<a class="subj-row" href="#/s/${s.id}">
@@ -274,10 +279,7 @@ function viewHome() {
           <span class="num">${st.done} / ${st.total} 講</span>
           <span class="num">剩 ${hrs(st.left)} 小时</span>
           <span class="go">→</span></a>`;
-      }).join("")}
-    </div>`;
-  bindPlan();
-}
+      }).join("");
 function streakDays() {
   const dk = (d) => d.toLocaleDateString("sv-SE");
   let n = 0;
@@ -752,7 +754,7 @@ function renderTab() {
   else if (t === "mine") renderMine(body);
   else if (t === "ask") renderAsk(body);
   else if (t === "links") renderLinksTab(body, cur.id, true);
-  if (t !== "map" && t !== "mine" && t !== "links") linkLaws(body, SUBJECT_LAW[cur.lec.subject]);
+  if (t !== "map" && t !== "mine" && t !== "links") linkLaws(body, lectureLaw(cur.lec));
 }
 
 // ---------- 思维导图（markmap，Markdown 大纲 → 可折叠导图） ----------
@@ -1044,7 +1046,7 @@ function renderAsk(body, rerender = renderTab) {
       <div class="row"><span>会参考 <b id="askT"></b> 附近的字幕</span><button class="act" id="askGo" style="margin-left:auto">提问</button></div></div>`
       : `<div class="empty">AI 问答要在电脑上开着本地服务（<code>npm start</code>）才能用；以前的问答可以照常看。</div>`}`;
   const box = body.querySelector(".chat");
-  linkLaws(box, SUBJECT_LAW[cur.lec.subject]);
+  linkLaws(box, lectureLaw(cur.lec));
   box.scrollTop = box.scrollHeight;
   body.onclick = (e) => {
     const f = e.target.closest("[data-fav]"), d = e.target.closest("[data-delq]"), r = e.target.closest("[data-retry]");
@@ -1119,7 +1121,7 @@ function renderCardsTab(body) {
     if (sh) {
       const slot = body.querySelector(`[data-ci="${sh.dataset.show}"] .slot`);
       slot.innerHTML = slot.innerHTML ? "" : `<div class="diff">${esc(cards[+sh.dataset.show].a)}</div>`;
-      linkLaws(slot, SUBJECT_LAW[cur.lec.subject]);
+      linkLaws(slot, lectureLaw(cur.lec));
     }
   };
 }
@@ -1197,7 +1199,7 @@ function renderQuiz(body) {
     el.classList.add(right ? "right" : "wrong");
     el.querySelector(`[data-ox="${v ? 1 : 0}"]`).classList.add("picked");
     el.querySelector(".slot").innerHTML = `<div class="why"><b>${right ? "正解" : "不正解"}</b>　答案是 ${q.a ? "○" : "×"}。${esc(q.why)}</div>`;
-    linkLaws(el.querySelector(".slot"), SUBJECT_LAW[cur.lec.subject]);
+    linkLaws(el.querySelector(".slot"), lectureLaw(cur.lec));
     $("#qScore").textContent = `这次 ${ok()} / ${done.size}　（共 ${shown.length} 题）`;
     // 滚到下一题
     const nx = shown.find((j) => !done.has(j));
@@ -1357,7 +1359,7 @@ sync.onChange = () => { renderSyncBtn(); if (location.hash === "#/sync" && sync.
 $("#lawQ").onkeydown = (e) => {
   if (e.key !== "Enter") return;
   const v = e.target.value.trim(); if (!v) return;
-  const def = cur ? SUBJECT_LAW[cur.lec.subject] : "321CONSTITUTION";
+  const def = cur ? lectureLaw(cur.lec) : "321CONSTITUTION";
   // 「民法94」「21条1項」这种 → 条文弹窗；其他 → 全文搜索
   if (/\d/.test(v) && lookupLaw(v, def)) { e.target.blur(); return; }
   e.target.blur();

@@ -3,8 +3,8 @@
 // S.aiPlan = { master, month, week, day, pendingMaster: {plan, note, t}, changes: [{t, d, text, note, levels}] }
 // 「调整规划」：说一句新情况，AI 判断影响到哪几层，只改需要改的；总规划的修改要点「采用」才生效。
 // 有总规划后，每天第一次打开首页自动补齐缺的层；这周落后或超前时提示让 AI 调整。
-import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=292c715931";
-import { ENV, apiUrl } from "./store.js?v=292c715931";
+import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1bc4cdbee5";
+import { ENV, apiUrl } from "./store.js?v=1bc4cdbee5";
 
 let X; // app.js 传进来：$, esc, save, today, state(), cfg(), dueCards(), refresh()
 export const initPlan = (ctx) => (X = ctx);
@@ -69,7 +69,7 @@ async function planContext() {
   const s = S(), A = aiPlan(), now = new Date(), c = X.cfg();
   const lines = [`今天：${today()}（周${wkOf(today())}），现在 ${now.toTimeString().slice(0, 5)}；筑波既修者笔试：${c.exam}（还有 ${daysBetween(today(), c.exam)} 天；这个日期是学生自己设的，正式日期以募集要項为准）`];
   lines.push(`\n【科目】` + SUBJECTS.map((sj) => { const done = sj.lectures.filter((l) => lecDone(l.id)); const left = sj.dur - done.reduce((a, l) => a + l.dur, 0);
-    return `${sj.id} ${sj.title}：${sj.lectures.length} 講，学完 ${done.length}，剩余视频 ${Math.round(left / 60)} 分钟（原速）`; }).join("；"));
+    return `${sj.id} ${sj.title}${sj.nyushi === false ? "（入试不考，司法考试才考）" : ""}：${sj.lectures.length} 講，学完 ${done.length}，剩余视频 ${Math.round(left / 60)} 分钟（原速）`; }).join("；"));
   // 卡片、○× 的记录按讲汇总
   const per = {};
   const P = (id) => (per[id] ||= { cards: 0, due: 0, q: 0, ok: 0 });
