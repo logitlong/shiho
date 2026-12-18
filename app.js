@@ -1,12 +1,13 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1bc4cdbee5";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=1bc4cdbee5";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1cfcb54371";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=1cfcb54371";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=1bc4cdbee5";
-import { viewExam } from "./exam.js?v=1bc4cdbee5";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=1bc4cdbee5";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=1bc4cdbee5";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=1bc4cdbee5";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=1bc4cdbee5";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=1cfcb54371";
+import { viewExam } from "./exam.js?v=1cfcb54371";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=1cfcb54371";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=1cfcb54371";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=1cfcb54371";
+import { initStudy, isAI, viewStudy, viewStudyReview, bindModeBtn, homeBanner } from "./study.js?v=1cfcb54371";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=1cfcb54371";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -245,6 +246,7 @@ function viewHome() {
     wrong ? { href: "#/review", k: "错题", t: `${wrong} 道 ○× 上次答错`, m: "" } : null,
   ].filter(Boolean);
   app.innerHTML = `
+    ${isAI() ? homeBanner(INV) : ""}
     ${!pref.get("guideSeen", false) ? `<div class="resume"><span>第一次用？先花 5 分钟看看每个功能怎么用、一天怎么学。</span><a class="act" href="#/guide">打开学习指引</a></div>` : ""}
     <section class="today">
       <div class="today-goal">
@@ -336,7 +338,7 @@ function viewSubject(id) {
   const s = SUBJECT_BY_ID[id];
   if (!s) return viewHome();
   const st = subjStat(s);
-  const has = (k, lid) => INV[k].includes(lid);
+  const has = (k, lid) => (INV[k] || []).includes(lid);
   const RL = RANK?.lectures || {};
   const shown = s.lectures.filter((l) => passes(RL[l.id], tocSel, tocMode));
   const left = shown.filter((l) => !S.lectures[l.id]?.done).reduce((a, l) => a + l.dur, 0);
@@ -353,7 +355,7 @@ function viewSubject(id) {
         return `<li><a href="#/l/${l.id}">${st}<span class="n">第${l.n}講</span><span class="tt">${esc(l.title)}</span>
           <span class="rks">${lecBadges(RL[l.id])}</span>
           <span class="len">${Math.round(l.dur / 60)}分</span>
-          <span class="has">${h("subs", "字")}${h("notes", "记")}${h("maps", "图")}${h("cards", "卡")}</span></a></li>`;
+          <span class="has">${has("study", l.id) ? `<b class="ai-tag" title="有 AI 学习版">AI</b>` : ""}${h("subs", "字")}${h("notes", "记")}${h("maps", "图")}${h("cards", "卡")}</span></a></li>`;
       }).join("")}
     </ul>`;
   const bar = app.querySelector(".rk-bar");
@@ -1317,7 +1319,9 @@ function route() {
   window.scrollTo(0, 0);
   document.querySelectorAll(".top nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#/${r || ""}`));
   if (r === "s") return viewSubject(id);
-  if (r === "l") return viewLecture(id, a2 ? +a2 : null, a3);
+  if (r === "l") return isAI() ? viewStudy(id) : viewLecture(id, a2 ? +a2 : null, a3);
+  if (r === "lv") return viewLecture(id, a2 ? +a2 : null, a3); // AI 模式里「▶ 原声」：不管模式，直接看视频
+  if (r === "sreview") return viewStudyReview();
   if (r === "review") return viewReview();
   if (r === "practice") return viewPractice();
   if (r === "p") return viewProblem(id);
@@ -1342,8 +1346,10 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("[data-t]");
   if (b && cur) seek(+b.dataset.t);
 });
-const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, onLeave: (f) => leaveFns.push(f) };
+const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, onLeave: (f) => leaveFns.push(f), route: () => route(), loadYT };
 initPages(ctx);
+initStudy(ctx);
+bindModeBtn();
 initSystem(ctx);
 initPlan({ ...ctx, cfg, dueCards, rank: () => RANK });
 initRank(ctx);

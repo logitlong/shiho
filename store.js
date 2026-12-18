@@ -115,7 +115,7 @@ const repoJSON = async (file) => { const t = await repoText(file); return t ? JS
 export async function clearContentCache() { try { await caches.delete(CACHE); } catch {} tree = null; }
 
 // ---------- 内容 ----------
-const EMPTY_INV = { subs: [], notes: [], maps: [], cards: [], cases: [], quiz: [] };
+const EMPTY_INV = { subs: [], notes: [], maps: [], cards: [], cases: [], quiz: [], study: [] };
 export async function loadInventory() {
   if (ENV.local) return fetch("/api/inventory").then((r) => r.json()).catch(() => EMPTY_INV);
   if (!ghCfg()) return EMPTY_INV;
@@ -123,7 +123,7 @@ export async function loadInventory() {
     const t = await repoTree();
     const has = (re) => [...t.keys()].map((p) => p.match(re)?.[1]).filter(Boolean);
     return { subs: has(/^data\/subs\/(.+)\.json$/), notes: has(/^data\/notes\/(.+)\.ja\.md$/), maps: has(/^data\/maps\/(.+)\.md$/),
-      cards: has(/^data\/cards\/(.+)\.json$/), cases: has(/^data\/cases\/(.+)\.json$/), quiz: has(/^data\/quiz\/(.+)\.json$/) };
+      cards: has(/^data\/cards\/(.+)\.json$/), cases: has(/^data\/cases\/(.+)\.json$/), quiz: has(/^data\/quiz\/(.+)\.json$/), study: has(/^data\/study\/(.+)\.json$/) };
   } catch { return EMPTY_INV; }
 }
 export async function loadLecture(id) {
@@ -133,6 +133,12 @@ export async function loadLecture(id) {
     repoJSON(`data/subs/${id}.json`), repoText(`data/notes/${id}.ja.md`), repoText(`data/notes/${id}.zh.md`), repoText(`data/maps/${id}.md`),
     repoJSON(`data/cards/${id}.json`), repoJSON(`data/cases/${id}.json`), repoJSON(`data/quiz/${id}.json`)]);
   return { subs: subs?.segments || [], notes: { ja: ja || "", zh: zh || "" }, map: map || "", cards: cards || [], cases, quiz };
+}
+// AI 学习模式的对话脚本（没有 = null）
+export async function loadStudy(id) {
+  if (ENV.local) return fetch(`/api/study/${id}`).then((r) => r.json());
+  if (!ghCfg()) return null;
+  return repoJSON(`data/study/${id}.json`);
 }
 export async function loadLawData(id) {
   if (ENV.local) { const r = await fetch(`/api/law/${id}`); if (!r.ok) throw new Error(r.status); return r.json(); }
@@ -174,7 +180,7 @@ export function loadRank() {
 // S = { lectures:{讲id:{pos,dur,done,note,marks,at}}, cards:{"讲id#i":{…}}, quiz:{"讲id#i":{…}}, drafts:{题id:{…}},
 //       lawStar:{"法令id:条":{on}}, chat:{讲id:{msgs:[{id,q,a,vt,at,fav}]}}, days:{日期:秒}, aiPlan:{master,month,week,day,…}（见 plan.js）, resetAt, resetSubj:{科目:时间} }
 // 每条记录带修改时间 t，合并时各取较新的一份。
-const COLLS = ["lectures", "cards", "quiz", "drafts", "lawStar", "chat"];
+const COLLS = ["lectures", "cards", "quiz", "drafts", "lawStar", "chat", "study", "srev"];
 export function norm(s) {
   s ||= {};
   for (const c of COLLS) s[c] ||= {};
