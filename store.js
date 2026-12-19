@@ -135,8 +135,14 @@ export async function loadLecture(id) {
   return { subs: subs?.segments || [], notes: { ja: ja || "", zh: zh || "" }, map: map || "", cards: cards || [], cases, quiz };
 }
 // AI 学习模式的对话脚本（没有 = null）
+// 对话脚本后台生成（server.mjs：严格串行，一次只跑 1 讲）。没开本地服务时都返回 null，调用方静默跳过
+const genPost = (p, body) => ENV.api == null ? Promise.resolve(null)
+  : fetch(apiUrl(p), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).then((r) => r.json()).catch(() => null);
+export const studyGen = (id) => genPost("/api/study-gen", { lecture: id }); // 手动：插到队首
+export const studyAhead = () => genPost("/api/study-ahead");                 // 自动续杯：开着的科目往后 3 讲，每天最多 3 讲
+export const studyJobs = () => ENV.api == null ? Promise.resolve(null) : fetch(apiUrl("/api/study-jobs")).then((r) => r.json()).catch(() => null);
 export async function loadStudy(id) {
-  if (ENV.local) return fetch(`/api/study/${id}`).then((r) => r.json());
+  if (ENV.local) return fetch(`/api/study/${id}`, { cache: "no-store" }).then((r) => r.json()); // 后台刚生成完的要马上读到
   if (!ghCfg()) return null;
   return repoJSON(`data/study/${id}.json`);
 }
@@ -176,11 +182,27 @@ export function loadRank() {
     .then((r) => { if (!r) rankP = null; return r; }, () => { rankP = null; return null; }));
 }
 
+// 入试核心讲次队列（tools/core-queue.mjs 生成，四档嵌套）
+let coreP = null;
+export function loadCore() {
+  return (coreP ||= (ENV.local ? fetch("/api/core").then((r) => r.json()) : ghCfg() ? repoJSON("data/index/core.json") : Promise.resolve(null))
+    .then((r) => { if (!r) coreP = null; return r; }, () => { coreP = null; return null; }));
+}
+// 筑波真题解剖伴读（tools/kakomon-gen.mjs 生成；问题文不进仓库，只能借本机服务看）
+export async function loadKakomonGuides() {
+  if (ENV.api == null) return [];
+  try { return await fetch(apiUrl("/api/kakomon-guide")).then((r) => r.json()); } catch { return []; }
+}
+export async function loadKakomonGuide(id) {
+  return fetch(apiUrl(`/api/kakomon-guide/${id}`)).then((r) => r.json());
+}
+
 // ---------- 学习记录 ----------
 // S = { lectures:{讲id:{pos,dur,done,note,marks,at}}, cards:{"讲id#i":{…}}, quiz:{"讲id#i":{…}}, drafts:{题id:{…}},
 //       lawStar:{"法令id:条":{on}}, chat:{讲id:{msgs:[{id,q,a,vt,at,fav}]}}, days:{日期:秒}, aiPlan:{master,month,week,day,…}（见 plan.js）, resetAt, resetSubj:{科目:时间} }
 // 每条记录带修改时间 t，合并时各取较新的一份。
-const COLLS = ["lectures", "cards", "quiz", "drafts", "lawStar", "chat", "study", "srev"];
+// flow：AI 模式「▶ 开始今天」的设置（cfg：档位）和每天的复习计数（d:日期）、真题伴读（kg:题id），见 today.js
+const COLLS = ["lectures", "cards", "quiz", "drafts", "lawStar", "chat", "study", "srev", "flow"];
 export function norm(s) {
   s ||= {};
   for (const c of COLLS) s[c] ||= {};
@@ -257,6 +279,7 @@ export function resetState(S, subj, keepNotes) {
   const now = Date.now();
   if (subj) S.resetSubj[subj] = now; else S.resetAt = now;
   const hit = (k) => !subj || subjOf(k) === subj;
+  const keepCfg = !subj && S.flow?.cfg; // 科目开关・档位・每天讲数是设置，不是进度：全部重置时保留（只清 d:* 每日复习计数、kg:* 真题已读）
   for (const c of COLLS) {
     if (!subj && c === "lawStar") continue; // 条文标星不算学习进度
     if (c === "drafts" && subj) continue;
@@ -265,6 +288,7 @@ export function resetState(S, subj, keepNotes) {
   if (keepNotes) for (const [k, v] of Object.entries(KEEP)) if (hit(k)) S.lectures[k] = { ...v, pos: 0, dur: 0, done: false, t: now + 1 };
   if (keepNotes) for (const [k, v] of Object.entries(KEEP_CHAT)) if (hit(k)) S.chat[k] = { ...v, t: now + 1 };
   if (!subj) for (const [k, v] of Object.entries(KEEP_STAR)) S.lawStar[k] = { ...v, t: now + 1 };
+  if (keepCfg) S.flow.cfg = { ...keepCfg, t: now + 1 };
   return S;
 }
 let KEEP = {}, KEEP_STAR = {}, KEEP_CHAT = {};

@@ -1,13 +1,14 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1cfcb54371";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=1cfcb54371";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=e338ac0488";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=e338ac0488";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=1cfcb54371";
-import { viewExam } from "./exam.js?v=1cfcb54371";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=1cfcb54371";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=1cfcb54371";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=1cfcb54371";
-import { initStudy, isAI, viewStudy, viewStudyReview, bindModeBtn, homeBanner } from "./study.js?v=1cfcb54371";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=1cfcb54371";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=e338ac0488";
+import { viewExam } from "./exam.js?v=e338ac0488";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=e338ac0488";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=e338ac0488";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=e338ac0488";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=e338ac0488";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=e338ac0488";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=e338ac0488";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -246,7 +247,6 @@ function viewHome() {
     wrong ? { href: "#/review", k: "错题", t: `${wrong} 道 ○× 上次答错`, m: "" } : null,
   ].filter(Boolean);
   app.innerHTML = `
-    ${isAI() ? homeBanner(INV) : ""}
     ${!pref.get("guideSeen", false) ? `<div class="resume"><span>第一次用？先花 5 分钟看看每个功能怎么用、一天怎么学。</span><a class="act" href="#/guide">打开学习指引</a></div>` : ""}
     <section class="today">
       <div class="today-goal">
@@ -1318,11 +1318,15 @@ function route() {
   const [, r, id, a2, a3] = location.hash.split("/");
   window.scrollTo(0, 0);
   document.querySelectorAll(".top nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#/${r || ""}`));
+  // AI 学习模式：首页 = 「▶ 开始今天」控制台；讲次页 = 单讲 4 步流水线；复习 = 合并复习（封顶 15 条 / 15 分钟）。传统模式不受影响
+  if (!r && isAI()) return viewToday();
+  if (r === "go") return goNext();
+  if (r === "kg") return viewKakomon(id);
   if (r === "s") return viewSubject(id);
   if (r === "l") return isAI() ? viewStudy(id) : viewLecture(id, a2 ? +a2 : null, a3);
-  if (r === "lv") return viewLecture(id, a2 ? +a2 : null, a3); // AI 模式里「▶ 原声」：不管模式，直接看视频
-  if (r === "sreview") return viewStudyReview();
-  if (r === "review") return viewReview();
+  if (r === "lv") return viewLecture(id, a2 ? +a2 : null, a3); // AI 模式里「传统界面看这一讲」「随身听复听」：不管模式，直接看视频
+  if (r === "sreview") return viewReviewAll();
+  if (r === "review") return isAI() ? viewReviewAll() : viewReview();
   if (r === "practice") return viewPractice();
   if (r === "p") return viewProblem(id);
   if (r === "a") return viewAnswer(id);
@@ -1346,9 +1350,10 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("[data-t]");
   if (b && cur) seek(+b.dataset.t);
 });
-const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, onLeave: (f) => leaveFns.push(f), route: () => route(), loadYT };
+const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, reloadInv: loadInventory, onLeave: (f) => leaveFns.push(f), route: () => route(), loadYT };
 initPages(ctx);
 initStudy(ctx);
+initToday(ctx);
 bindModeBtn();
 initSystem(ctx);
 initPlan({ ...ctx, cfg, dueCards, rank: () => RANK });

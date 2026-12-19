@@ -1,36 +1,56 @@
-// AI 学习模式：按老师讲义推进的对话（脚本 data/study/<id>.json，tools/study-gen.mjs 生成）
+// AI 学习模式的单讲 4 步流水线（#/l/<id>，「▶ 开始今天」也走这里）：
+//   ① 中文懂法：对话脚本里的讲解和提问（data/study/<id>.json，tools/study-gen.mjs 生成）
+//   ② 听读日语：老师原声切片 + 已校对的日文笔记整句（可展开中文对照、条文弹窗）+ 日语神经语音朗读
+//   ③ 日语输出：脚本里的「用日语说」（である体），AI 对照老师原话
+//   ④ ○× 收尾：本讲 data/quiz/<id>.json
 // 原则：内容和顺序 = 老师讲义；每一步都能点开老师原话（字幕原文 + 时间点）；AI 只判断回答、回答提问，标准是老师原话。
-// 学习记录：S.study[讲id] = {pos, res:{步骤key:"good|partial|miss"}, ans:{key:{a, fb}}, qa:[{q,a,cites}], done}
+// 学习记录：S.study[讲id] = {stage, st:{say,read,out,quiz:true}, pos（①的位置）, opos（③的位置）, res:{步骤key:"good|partial|miss"},
+//                            ans:{key:{a, fb}}, qa:[{q,a,cites}], done, finished:"完成日期", listen:{n,last}}
 //           S.srev[讲id#步骤key] = {due, iv, n}  次日复习（答错・不全的提问，和所有日语输出）
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1cfcb54371";
-import { ENV, apiUrl, loadStudy } from "./store.js?v=1cfcb54371";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=e338ac0488";
+import { ENV, apiUrl, loadStudy, loadLecture, loadCore, studyGen, studyAhead, studyJobs } from "./store.js?v=e338ac0488";
+import { linkLaws, lectureLaw } from "./laws.js?v=e338ac0488";
+import { speak, stopSpeak, ttsKind, plain } from "./speak.js?v=e338ac0488";
 
 let X; // app.js 传来的工具：app, $, esc, mdHtml, toast, pref, save, today, state
 export function initStudy(ctx) { X = ctx; }
 
 export const isAI = () => X.pref.get("mode", "trad") === "ai";
-const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
-const ts = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const RL = { good: ["✓", "答对了"], partial: ["△", "部分对"], miss: ["✗", "没答到"] };
+export const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+export const ts = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+export const RL = { good: ["✓", "答对了"], partial: ["△", "部分对"], miss: ["✗", "没答到"] };
 
 // 脚本 → 平铺的步骤列表（每步带 sk = "段.步"，intro 的 sk = "intro"；st.key 是日语输出的关键词）
-function flat(doc) {
+export function flat(doc) {
   const out = [{ ...doc.intro, k: "intro", sk: "intro" }];
   doc.sections.forEach((sec, s) => sec.steps.forEach((st, i) => out.push({ ...st, sk: `${s}.${i}`, s, i, sec, first: i === 0 })));
   return out;
 }
-const rec = (id) => { const S = X.state(); S.study ||= {}; return (S.study[id] ||= { pos: 0, res: {}, ans: {}, qa: [] }); };
-const srev = () => { const S = X.state(); return (S.srev ||= {}); };
+// 学习时长记进 S.days[今天]（秒，热力图・同步页・学习地图都看这个）：两次操作之间的间隔，每次最多算 5 分钟（离开不算）
+let lastAct = 0;
+export const studyMark = () => { if (Date.now() - lastAct > 5 * 60e3) lastAct = Date.now(); }; // 打开页面时开始计（连续学习时不打断）
+export function studyTick() {
+  const now = Date.now(), S = X.state(), d = X.today();
+  const sec = Math.round(Math.min(lastAct ? now - lastAct : 30e3, 5 * 60e3) / 1000);
+  lastAct = now;
+  if (sec > 0) { S.days ||= {}; S.days[d] = (S.days[d] || 0) + sec; }
+}
+// 后台生成队列里这一讲的状态（/api/study-jobs）
+export const genState = (j, id) => !j ? null : j.running?.id === id ? { s: "running", started: j.running.started }
+  : j.queue?.includes(id) ? { s: "queued", ahead: j.queue.indexOf(id) + (j.running ? 1 : 0) }
+  : j.recent?.[id] ? { s: j.recent[id].status, error: j.recent[id].error } : { s: "none" };
+export const rec = (id) => { const S = X.state(); S.study ||= {}; return (S.study[id] ||= { pos: 0, res: {}, ans: {}, qa: [] }); };
+export const srev = () => { const S = X.state(); return (S.srev ||= {}); };
 export function dueReviews() { const t = X.today(); return Object.entries(srev()).filter(([, v]) => v.due && v.due <= t).map(([k]) => k); }
 
 // ---------- 讲义原文（每步的引用） ----------
-function quotesHtml(id, quotes, cls = "") {
+export function quotesHtml(id, quotes, cls = "") {
   const { esc } = X;
   return `<div class="sq ${cls}">${(quotes || []).map((q) => `<div class="sq-row"><button class="sq-t" data-pv="${q.id || id}" data-pt="${q.t}" title="在右下角的小窗口里从这里播放">▶ ${q.id && q.id !== id ? `第${LECTURE_BY_ID[q.id]?.n}講 ` : ""}${ts(q.t)}</button><span class="sq-ja">${esc(q.ja)}</span></div>`).join("")}</div>`;
 }
 // ---------- 画中画视频：页面角落的小窗口，可拖动，滚动时一直在 ----------
 let pip = null; // {el, player, vid, lec}
-function pipOpen(lecId, t) {
+export function pipOpen(lecId, t) {
   const lec = LECTURE_BY_ID[lecId]; if (!lec) return;
   if (!pip) {
     const el = document.createElement("div");
@@ -67,9 +87,23 @@ function pipOpen(lecId, t) {
   }
   pip.vid = lec.video; pip.lec = lecId;
 }
-function pipClose() { if (!pip) return; try { pip.player?.destroy(); } catch {} pip.el.remove(); pip = null; }
+export function pipClose() { if (!pip) return; try { pip.player?.destroy(); } catch {} pip.el.remove(); pip = null; }
+// 原声切片：从 t 播到 end 自动停；返回 Promise（播完、被 stopClip 打断或小窗口被关掉时 resolve）
+let clipTok = 0;
+export function playClip(lecId, t, end) {
+  const my = ++clipTok;
+  pipOpen(lecId, t);
+  return new Promise((resolve) => {
+    const iv = setInterval(() => {
+      if (my !== clipTok || !pip) { clearInterval(iv); return resolve(); }
+      const ct = pip.player?.getCurrentTime?.();
+      if (ct != null && ct >= end) { try { pip.player.pauseVideo(); } catch {} clearInterval(iv); resolve(); }
+    }, 300);
+  });
+}
+export function stopClip() { clipTok++; try { pip?.player?.pauseVideo?.(); } catch {} }
 // 学习页、复习页里所有「▶ 时间」都走这里
-function bindPip(root) {
+export function bindPip(root) {
   root.addEventListener("click", (e) => { const b = e.target.closest("[data-pv]"); if (b) { e.preventDefault(); pipOpen(b.dataset.pv, +b.dataset.pt); } });
 }
 
@@ -77,12 +111,14 @@ const termsHtml = (terms) => terms?.length ? `<div class="st-terms">${terms.map(
 const bzHtml = (bz) => bz && !X.pref.get("hideBz", false) ? `<div class="st-bz"><span class="bz-tag">讲义以外补充 · 未经老师确认</span>${X.mdHtml(bz)}</div>` : "";
 
 // ---------- 一步的 HTML ----------
-function stepHtml(id, st, R, active, n) {
+export function stepHtml(id, st, R, active, n) {
   const { esc, mdHtml } = X;
   const head = st.first ? `<div class="st-sec"><span>${esc(st.sec.title)}</span><i>${esc(st.sec.zh || "")}</i></div>` : "";
   const src = `<details class="st-src"><summary>老师原话</summary>${quotesHtml(id, st.quotes)}</details>`;
+  // 生成时交叉核对没通过的（tools/study-gen.mjs 留下的 check）：照样显示，但提醒以老师原话为准
+  const warn = st.check ? `<div class="st-chk" title="Gemini 交叉核对两轮修正后仍没通过的地方">⚠ 交叉核对没通过：${esc(st.check)}　请以下面的老师原话为准</div>` : "";
   if (st.k === "say" || st.k === "intro") {
-    return `${head}<div class="st st-say">${st.k === "intro" ? `<div class="st-lab">这一讲的位置</div>` : ""}<div class="md">${mdHtml(st.zh)}</div>${termsHtml(st.terms)}${bzHtml(st.bz)}${src}</div>`;
+    return `${head}<div class="st st-say">${st.k === "intro" ? `<div class="st-lab">这一讲的位置</div>` : ""}${warn}<div class="md">${mdHtml(st.zh)}</div>${termsHtml(st.terms)}${bzHtml(st.bz)}${src}</div>`;
   }
   const r = R.res[st.sk], a = R.ans[st.sk] || {};
   const out = st.k === "out";
@@ -97,125 +133,322 @@ function stepHtml(id, st, R, active, n) {
       <div class="st-key">${out ? `<span class="muted small">参考日语（书面体）</span><div lang="ja" class="ja-ref">${esc(st.ja)}</div>${st.key?.length ? `<div class="kw">${st.key.map((k) => `<span lang="ja">${esc(k)}</span>`).join("")}</div>` : ""}` : `<span class="muted small">参考答案</span>${mdHtml(st.a)}`}</div>
       <details class="st-src" ${r !== "good" ? "open" : ""}><summary>老师原话</summary>${quotesHtml(id, st.quotes)}</details>`;
   } else body = n != null ? `<div class="st-btns"><span class="muted small">跳过了</span><button data-goto="${n}">现在回答</button></div>` : "";
-  return `${head}<div class="st st-${st.k} ${r ? "answered" : ""}">${lab}<div class="st-q">${mdHtml(st.q)}</div>${body}</div>`;
+  return `${head}<div class="st st-${st.k} ${r ? "answered" : ""}">${lab}${warn}<div class="st-q">${mdHtml(st.q)}</div>${body}</div>`;
 }
 
-// 答完一步：记结果，答错・不全的进次日复习；日语输出不论对错都进复习（对的 3 天后）
-function record(id, st, r, extra) {
+// 答完一步：记结果，答错・不全的进次日复习；日语输出不论对错都进复习（对的 3 天后）。
+// light（档 5 以上的铺垫・过渡讲）：不往背诵池里塞，只有答错・不全的进次日确认
+export function record(id, st, r, extra, { light = false } = {}) {
   const R = rec(id);
   R.res[st.sk] = r;
-  R.ans[st.sk] = { ...(R.ans[st.sk] || {}), ...extra };
+  R.ans[st.sk] = { ...(R.ans[st.sk] || {}), ...extra, at: Date.now() }; // at：薄弱点档案按最近 14 天取（tools/profile.mjs）
   delete R.ans[st.sk].draft;
+  studyTick();
   const k = `${id}#${st.sk}`;
-  if (r !== "good" || st.k === "out") srev()[k] = { due: addDays(r === "good" ? 3 : 1), iv: r === "good" ? 3 : 1, n: 0 };
+  if (r !== "good" || (st.k === "out" && !light)) srev()[k] = { due: addDays(r === "good" ? 3 : 1), iv: r === "good" ? 3 : 1, n: 0 };
   X.save();
 }
 
-async function check(id, st, answer) {
+export async function check(id, st, answer) {
   const r = await fetch(apiUrl("/api/study-check"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lecture: id, s: st.s, i: st.i, answer }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.r) throw new Error(d.error || r.status);
   return d;
 }
 
-// ---------- 学习页 ----------
+// ---------- 单讲 4 步流水线 ----------
+export const STAGES = [["say", "① 中文懂法"], ["read", "② 听读日语"], ["out", "③ 日语输出"], ["quiz", "④ ○× 收尾"]];
+const STAGE_TIP = { say: "中文对话把条文趣旨、要件效果弄懂，每步可展开老师原话", read: "老师原声 + 已校对日文笔记 + 日语朗读，眼看耳听",
+  out: "用である体写 1–2 句核心规范，AI 对照老师原话", quiz: "本讲老师讲义的 ○× 题，错题明天进复习" };
+// 笔记：按带时间点的「## 标题 [m:ss]」切节；中文笔记按时间点对到日文的节上
+function noteSecs(md, lv = /^##\s/) {
+  const out = []; let cur = null;
+  for (const ln of String(md || "").split("\n")) {
+    if (lv.test(ln)) { cur = { title: ln.replace(/^#+\s*/, ""), body: "" }; const m = ln.match(/\[(\d{1,2}):(\d{2})\]/); cur.t = m ? +m[1] * 60 + +m[2] : null; out.push(cur); }
+    else if (cur) cur.body += ln + "\n"; else (out[0] ||= (cur = { title: "", body: "", t: null })).body += ln + "\n";
+  }
+  return out;
+}
+function zhFor(ja, zh) {
+  const js = ja.map((x) => x.t), res = ja.map(() => []);
+  let timed = false;
+  for (const z of zh) {
+    if (!z.body.trim()) continue; // 只有标题的（「逐个主题讲解」）
+    if (z.t == null) {
+      // 没有时间点：在正文之前的（「一句话抓住本讲」）对「本講の要点」，之后的（易混淆・术语・自测）对最后一节
+      if (!timed && ja[0]?.t == null) res[0].push(z); else if (timed && ja.length) res[ja.length - 1].push(z);
+      continue;
+    }
+    timed = true;
+    let k = -1; js.forEach((t, i) => { if (t != null && t <= z.t + 1) k = i; });
+    if (k >= 0) res[k].push(z);
+  }
+  return res;
+}
+export function lectureFinish(id) {
+  const R = rec(id);
+  R.done = true; R.finished ||= X.today(); R.stage = "quiz"; R.st = { ...(R.st || {}), quiz: true };
+  studyTick(); X.save();
+  setTimeout(() => studyAhead(), 1500); // 自动续杯：学完一讲，后台静默补后面缺的脚本（等学习记录先存到本机服务）
+}
+
 export async function viewStudy(id) {
   const { app, esc } = X;
-  const lec = LECTURE_BY_ID[id], s = SUBJECT_BY_ID[lec.subject];
-  const prev = s.lectures[lec.n - 2], next = s.lectures[lec.n];
-  app.innerHTML = `<div class="lec-head"><a class="link" href="#/s/${s.id}">← ${s.title}</a><span class="no">第${lec.n}講</span><h1>${esc(lec.title)}</h1>
-    ${prev ? `<a class="link" href="#/l/${prev.id}">上一讲</a>` : ""}${next ? `<a class="link" href="#/l/${next.id}">下一讲</a>` : ""}</div>
+  const lec = LECTURE_BY_ID[id];
+  if (!lec) { location.hash = "#/"; return; }
+  const s = SUBJECT_BY_ID[lec.subject];
+  app.innerHTML = `<div class="lec-head"><a class="link" href="#/">← 今天</a><span class="no">${s.title} 第${lec.n}講</span><h1>${esc(lec.title)}</h1>
+    <a class="link small" href="#/lv/${id}" title="不管模式，直接看这一讲的视频、笔记（传统界面）">传统界面看这一讲</a></div>
     <div class="study-ai" id="sa"><div class="empty">读取中…</div></div>`;
-  let doc = null;
-  try { doc = await loadStudy(id); } catch {}
+  let doc = null, data = null, core = null;
+  try { [doc, data, core] = await Promise.all([loadStudy(id).catch(() => null), loadLecture(id).catch(() => null), loadCore().catch(() => null)]); } catch {}
   const box = X.$("#sa");
-  if (!doc) {
-    box.innerHTML = `<div class="empty">这一讲还没有 AI 学习版（目前只做了试点讲次）。<br><button class="act" data-trad>切回传统模式看这一讲</button></div>`;
-    box.querySelector("[data-trad]").onclick = () => { X.pref.set("mode", "trad"); renderModeBtn(); X.route(); };
-    return;
-  }
-  const steps = flat(doc);
+  if (!box) return;
+  // 出处徽章：档 1–4 是有出处的重点；档 5 以上是铺垫・过渡讲（轻节奏：不强制日语输出，只有答错的进复习）
+  const ce = core?.list?.find((x) => x.id === id), light = !ce || ce.tier >= 5;
+  X.$(".lec-head h1")?.insertAdjacentHTML("afterend", light
+    ? `<span class="lec-badge base" title="${esc(ce?.why ? `有出处但没到重点档：${ce.why}` : "rank.json 里没有这一讲的重点出处")}">体系基础·非重点</span>`
+    : `<span class="lec-badge key" title="入选依据（rank.json 的出处）· 档 ${ce.tier}">${esc(ce.why || `档 ${ce.tier}`)}</span>`);
+  const recOpt = { light };
+  const all = doc ? flat(doc) : [];
+  const s1 = all.filter((x) => x.k !== "out"), s3 = all.filter((x) => x.k === "out");
   const R = rec(id);
-  R.pos = Math.min(R.pos || 0, steps.length);
-  const render = (scroll) => {
-    const shown = steps.slice(0, R.pos + 1);
-    const curSt = steps[R.pos];
-    const done = R.pos >= steps.length;
-    if (done && !R.done) { R.done = true; X.save(); }
-    const nAsk = steps.filter((x) => x.k === "ask" || x.k === "out").length, nDone = Object.keys(R.res).length;
-    box.innerHTML = `
-      <div class="sa-bar"><div class="sa-prog"><i style="width:${Math.round((Math.min(R.pos, steps.length) / steps.length) * 100)}%"></i></div>
-        <button class="sa-nav" data-prev ${R.pos <= 0 ? "disabled" : ""} title="回到上一步（←）">‹ 上一步</button>
-        <button class="sa-nav sa-cur" data-map title="打开步骤目录，点任意一步跳过去">第 ${Math.min(R.pos + 1, steps.length)} / ${steps.length} 步 ▾</button>
-        <button class="sa-nav" data-fwd ${done ? "disabled" : ""} title="下一步（→）；提问没答时 = 跳过">${curSt && (curSt.k === "ask" || curSt.k === "out") && R.res[curSt.sk] == null ? "跳过 ›" : "下一步 ›"}</button>
+  R.st ||= {};
+  studyMark();
+  if (!R.stage || !STAGES.some(([k]) => k === R.stage)) R.stage = "say";
+  R.pos = Math.min(R.pos || 0, s1.length); R.opos = Math.min(R.opos || 0, s3.length);
+  let mapOpen = false;
+
+  const nextStage = (k) => { const i = STAGES.findIndex(([x]) => x === k); return STAGES[i + 1]?.[0]; };
+  const setStage = (k, auto) => { stopAll(); studyTick(); R.stage = k; mapOpen = false; X.save(); render(true); if (auto && k === "read") setTimeout(() => runAuto(), 300); };
+  const stopAll = () => { readTok++; stopSpeak(); stopClip(); box.querySelectorAll(".reading").forEach((e) => e.classList.remove("reading")); };
+  const tabs = () => `<div class="pl-tabs">${STAGES.map(([k, name]) => `<button class="pl-tab ${R.stage === k ? "on" : ""} ${R.st[k] ? "ok" : ""}" data-stage="${k}" title="${STAGE_TIP[k]}">${R.st[k] ? "✓ " : ""}${name}</button>`).join("")}
+    ${R.finished ? `<span class="pl-done">这一讲已完成 · ${R.finished}</span>` : ""}<a class="act small pl-go" href="#/go" title="按今天的队列去下一件事">继续今天 →</a></div>`;
+  const noScript = () => `<div class="empty">这一讲的对话脚本还没生成（只比学习进度超前几讲，在后台自动续杯）。
+    <div class="gen-box" data-genbox>${ENV.api != null ? `<button class="gen-go" data-gen>⚡ 立即生成这一讲<small>后台运行，约 5–10 分钟，生成完自动打开</small></button>`
+      : `<span class="muted small">要在电脑上开着本地服务才能生成。</span>`}</div>
+    也可以先 <a class="link" href="#/lv/${id}">用传统界面看视频和笔记</a>，再回来做 ② 听读日语 和 ④ ○×；学完后点下面标记完成。
+    <div class="st-btns" style="justify-content:center"><button class="act" data-skip-stage>${R.stage === "say" ? "已经懂了，进入 ② 听读日语" : "跳过，进入 ④ ○×"}</button></div></div>`;
+
+  // ---------- ① / ③：对话流（①讲解・提问，③日语输出） ----------
+  const feed = (list, key, doneHtml) => {
+    const pos = R[key];
+    const shown = list.slice(0, pos + 1), cur = list[pos], done = pos >= list.length;
+    const nAsk = list.filter((x) => x.k === "ask" || x.k === "out").length, nDone = list.filter((x) => R.res[x.sk] != null).length;
+    const map = () => `<div class="sa-map">${doc.sections.map((sec, si) => {
+      const row = list.map((st, n) => [st, n]).filter(([st]) => st.s === si || (si === 0 && st.k === "intro"));
+      return row.length ? `<div class="sm-sec"><div class="sm-h">${esc(sec.title)}</div><div class="sm-row">${row.map(([st, n]) => {
+        const r = R.res[st.sk], t = st.k === "ask" ? "问" : st.k === "out" ? "日" : "讲";
+        return `<button class="sm-st ${n === pos ? "cur" : ""} ${n > pos ? "later" : ""} ${r ? "r-" + r : ""}" data-goto="${n}" title="第 ${n + 1} 步：${esc((st.zh || st.q || "").slice(0, 40))}">${t}</button>`; }).join("")}</div></div>` : ""; }).join("")}
+      <div class="muted small">讲＝讲解　问＝提问　日＝用日语说　·　绿＝答对　黄＝部分对　红＝没答到　·　进度自动保存</div></div>`;
+    return `<div class="sa-bar"><div class="sa-prog"><i style="width:${Math.round((Math.min(pos, list.length) / Math.max(1, list.length)) * 100)}%"></i></div>
+        <button class="sa-nav" data-prev ${pos <= 0 ? "disabled" : ""} title="回到上一步（←）">‹ 上一步</button>
+        <button class="sa-nav sa-cur" data-map title="步骤目录">第 ${Math.min(pos + 1, list.length)} / ${list.length} 步 ▾</button>
+        <button class="sa-nav" data-fwd ${done ? "disabled" : ""} title="下一步（→）；提问没答时 = 跳过">${cur && (cur.k === "ask" || cur.k === "out") && R.res[cur.sk] == null ? "跳过 ›" : "下一步 ›"}</button>
         <span class="muted small">已答 ${nDone}/${nAsk}</span>
         <button class="sa-nav" data-video title="打开老师视频小窗口">▶ 视频</button>
         <label class="small muted sa-opt"><input type="checkbox" id="hideBz" ${X.pref.get("hideBz", false) ? "checked" : ""}> 隐藏讲义以外补充</label>
-        <button class="link small" data-restart>从头再来</button>
-        ${mapOpen ? mapHtml() : ""}</div>
-      <div class="sa-feed">${shown.map((st, n) => `<div class="st-wrap" id="st-${n}">${stepHtml(id, st, R, n === R.pos, n)}</div>`).join("")}
-        ${done ? `<div class="st st-end"><b>这一讲学完了。</b><div>答错、没答全的地方和所有日语输出，明天开头会出现在「AI 复习」里（${dueReviews().length} 条今天到期）。</div>
-          <div class="st-btns">${next ? `<a class="act" href="#/l/${next.id}">下一讲</a>` : ""}<a class="link" href="#/sreview">AI 复习</a></div></div>` : ""}
-        ${!done && curSt && (curSt.k === "say" || curSt.k === "intro") ? `<div class="st-btns st-next"><button class="act" data-next>懂了，继续 →</button><span class="muted small">空格 / Enter</span></div>` : ""}
-      </div>
-      ${askBoxHtml(id, R)}`;
-    bind();
-    if (scroll) (box.querySelector(`#st-${Math.min(R.pos, steps.length - 1)}`) || box.querySelector(".st-end"))?.scrollIntoView({ behavior: "smooth", block: "start" });
+        ${mapOpen ? map() : ""}</div>
+      <div class="sa-feed">${shown.map((st, n) => `<div class="st-wrap" id="st-${n}">${stepHtml(id, key === "opos" ? { ...st, first: true } : st, R, n === pos, n)}</div>`).join("")}
+        ${done ? doneHtml : ""}
+        ${!done && cur && (cur.k === "say" || cur.k === "intro") ? `<div class="st-btns st-next"><button class="act" data-next>懂了，继续 →</button><span class="muted small">空格 / Enter</span></div>` : ""}
+      </div>`;
   };
-  // 步骤目录：按段落列出每一步（讲＝讲解，问＝提问，日＝日语输出），点了就跳过去
-  let mapOpen = false;
-  const mapHtml = () => `<div class="sa-map">${doc.sections.map((sec, si) => `<div class="sm-sec"><div class="sm-h">${X.esc(sec.title)}</div><div class="sm-row">${
-    steps.map((st, n) => [st, n]).filter(([st]) => st.s === si || (si === 0 && st.k === "intro")).map(([st, n]) => {
-      const r = R.res[st.sk];
-      const t = st.k === "ask" ? "问" : st.k === "out" ? "日" : "讲";
-      return `<button class="sm-st ${n === R.pos ? "cur" : ""} ${n > R.pos ? "later" : ""} ${r ? "r-" + r : ""}" data-goto="${n}" title="第 ${n + 1} 步：${X.esc((st.zh || st.q || "").slice(0, 40))}">${t}</button>`;
-    }).join("")}</div></div>`).join("")}
-    <div class="muted small">讲＝讲解　问＝提问　日＝用日语说　·　绿＝答对　黄＝部分对　红＝没答到　·　进度自动保存，下次打开从这里继续</div></div>`;
-  const goTo = (n) => { R.pos = Math.max(0, Math.min(steps.length, n)); mapOpen = false; X.save(); render(true); };
-  const nextStep = () => goTo(R.pos + 1);
-  const bind = () => {
+  const bindFeed = (list, key) => {
+    const goTo = (n) => { if (n > R[key]) studyTick(); R[key] = Math.max(0, Math.min(list.length, n)); mapOpen = false; X.save(); render(true); };
     box.querySelector("#hideBz").onchange = (e) => { X.pref.set("hideBz", e.target.checked); render(); };
-    box.querySelector("[data-restart]").onclick = () => { if (confirm("从第一步重新开始？（之前的回答记录会清掉）")) { Object.assign(R, { pos: 0, res: {}, ans: {} }); X.save(); render(); } };
-    box.querySelector("[data-next]")?.addEventListener("click", nextStep);
-    box.querySelector("[data-prev]").onclick = () => goTo(R.pos - 1);
-    box.querySelector("[data-fwd]").onclick = nextStep;
+    box.querySelector("[data-next]")?.addEventListener("click", () => goTo(R[key] + 1));
+    box.querySelector("[data-prev]").onclick = () => goTo(R[key] - 1);
+    box.querySelector("[data-fwd]").onclick = () => goTo(R[key] + 1);
     box.querySelector("[data-map]").onclick = () => { mapOpen = !mapOpen; render(); };
-    box.querySelector("[data-video]").onclick = () => { const st = steps[Math.min(R.pos, steps.length - 1)]; pipOpen(id, st.quotes?.[0]?.t || 0); };
+    box.querySelector("[data-video]").onclick = () => { const st = list[Math.min(R[key], list.length - 1)]; pipOpen(id, st?.quotes?.[0]?.t || 0); };
     box.querySelectorAll("[data-goto]").forEach((b) => (b.onclick = () => goTo(+b.dataset.goto)));
-    const st = steps[R.pos], ta = box.querySelector("#stIn");
+    const st = list[R[key]], ta = box.querySelector("#stIn");
     if (ta) {
       ta.oninput = () => { R.ans[st.sk] = { ...(R.ans[st.sk] || {}), draft: ta.value }; };
       const go = async () => {
         const v = ta.value.trim(); if (!v) return ta.focus();
         const b = box.querySelector("[data-check]"); b.disabled = true; b.textContent = "AI 对照老师原话中…";
-        try { const d = await check(id, st, v); record(id, st, d.r, { a: v, fb: d.fb, again: d.again, fix: d.fix, lang: d.lang }); R.pos++; render(true); }
+        try { const d = await check(id, st, v); record(id, st, d.r, { a: v, fb: d.fb, again: d.again, fix: d.fix, lang: d.lang }, recOpt); R[key]++; render(true); }
         catch (e) { b.disabled = false; b.textContent = "提交"; X.toast("出错了：" + (e.message || e), 3000); }
       };
       box.querySelector("[data-check]")?.addEventListener("click", go);
       ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } };
-      box.querySelector("[data-show]").onclick = () => selfGrade(st, ta.value.trim());
+      box.querySelector("[data-show]").onclick = () => {
+        const el = box.querySelector(`#st-${R[key]} .st-btns`);
+        el.outerHTML = `<div class="st-key">${st.k === "out" ? `<span class="muted small">参考日语</span><div lang="ja" class="ja-ref">${esc(st.ja)}</div>` : `<span class="muted small">参考答案</span>${X.mdHtml(st.a)}`}${quotesHtml(id, st.quotes)}</div>
+          <div class="st-btns"><span class="muted small">对照之后：</span><button data-sg="good">我答对了</button><button data-sg="partial">对了一部分</button><button data-sg="miss">没答到 / 不会</button></div>`;
+        box.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => { record(id, st, b.dataset.sg, { a: ta.value.trim(), self: true }, recOpt); R[key]++; render(true); }));
+      };
       setTimeout(() => ta.focus({ preventScroll: true }), 50);
     }
-    bindAsk(id, R, render);
+    box.querySelectorAll(".ja-ref").forEach((el) => { el.title = "点一下朗读"; el.onclick = () => speak(el.textContent); });
   };
-  // 不提交 AI，直接看答案：自己判断懂没懂
-  const selfGrade = (st, v) => {
-    const el = box.querySelector(`#st-${R.pos} .st-btns`);
-    el.outerHTML = `<div class="st-key">${st.k === "out" ? `<span class="muted small">参考日语</span><div lang="ja" class="ja-ref">${X.esc(st.ja)}</div>` : `<span class="muted small">参考答案</span>${X.mdHtml(st.a)}`}${quotesHtml(id, st.quotes)}</div>
-      <div class="st-btns"><span class="muted small">对照之后：</span><button data-sg="good">我答对了</button><button data-sg="partial">对了一部分</button><button data-sg="miss">没答到 / 不会</button></div>`;
-    box.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => { record(id, st, b.dataset.sg, { a: v, self: true }); R.pos++; render(true); }));
+
+  // ---------- ②：听读日语 ----------
+  let readTok = 0;
+  const notesJa = noteSecs(data?.notes?.ja), notesZh = zhFor(notesJa, noteSecs(data?.notes?.zh, /^#{2,3}\s/));
+  // 核心片段：③ 里前两个「用日语说」引用的老师原话（30–60 秒）
+  const clips = s3.slice(0, 2).map((st) => st.quotes?.[0]).filter(Boolean).map((q) => {
+    let end = Math.min(q.t1, q.t + 60); if (end - q.t < 25) end = q.t + 30;
+    return { t: q.t, end, ja: q.ja };
+  });
+  const norms = s3.map((st) => st.ja).filter(Boolean);
+  const rate = () => X.pref.get("ttsRate", 1);
+  const readHtml = () => {
+    if (!data?.notes?.ja) return `<div class="empty">这一讲还没有日文笔记。</div>`;
+    return `<div class="rd-bar"><button class="act" data-auto>▶ 自动听读</button><button data-stop>■ 停</button>
+        <span class="muted small">速度</span>${[0.9, 1, 1.25].map((r) => `<button class="rd-rate ${rate() === r ? "on" : ""}" data-rate="${r}">${r}×</button>`).join("")}
+        <span class="muted small">朗读：${ttsKind() === "edge" ? "Edge 日语神经语音" : ttsKind() === "browser" ? "浏览器自带日语朗读（开本地服务后改用神经语音）" : "这个浏览器不能朗读"}</span>
+        <span class="muted small rd-hint">自动顺序：老师原声 ${clips.length} 段 → 本讲要点 → 规范句。点任意一句单独朗读，点「中文」看对照</span></div>
+      ${clips.length ? `<section class="rd-box"><h3>老师原声（核心片段）</h3>${clips.map((c, i) => `<div class="rd-clip" data-clip="${i}"><button class="sq-t" data-play-clip="${i}">▶ ${ts(c.t)}–${ts(c.end)}</button><span lang="ja">${esc(c.ja)}</span></div>`).join("")}</section>` : ""}
+      ${notesJa.map((sec, i) => `<section class="rd-box rd-sec" data-sec="${i}">${sec.title ? `<h3>${X.mdHtml(sec.title).replace(/^<p>|<\/p>\s*$/g, "")}</h3>` : ""}
+        <div class="md rd-body" lang="ja">${X.mdHtml(sec.body)}</div>
+        <div class="rd-acts"><button data-say-sec="${i}">🔊 朗读这一节</button>${notesZh[i]?.length ? `<button data-zh="${i}">中文对照</button>` : ""}</div>
+        <div class="rd-zh md" hidden>${notesZh[i]?.map((z) => `<h4>${esc(z.title)}</h4>${X.mdHtml(z.body)}`).join("") || ""}</div></section>`
+        ).join("").replace(/<\/section>/, `</section>${norms.length ? `<section class="rd-box rd-norms"><h3>规范句（书面体・である調）</h3>${norms.map((n) => `<p class="rd-s" lang="ja">${esc(n)}</p>`).join("")}</section>` : ""}`)}
+      <div class="st st-end"><b>读完了吗？</b><div class="muted small">下一步用日语自己写出核心规范。</div>
+        <div class="st-btns"><button class="act" data-read-done>进入 ③ 日语输出 →</button></div></div>`;
   };
-  render(R.pos > 0);
+  // 朗读一个元素：高亮，读完去掉
+  const sayEl = async (el, my) => {
+    if (my !== readTok) return;
+    box.querySelectorAll(".reading").forEach((e) => e.classList.remove("reading"));
+    el.classList.add("reading"); el.scrollIntoView({ block: "center", behavior: "smooth" });
+    await speak(el.textContent, { rate: rate() });
+    el.classList.remove("reading");
+  };
+  const units = (root) => [...root.querySelectorAll("li, p")].filter((e) => !e.querySelector("li, p") && plain(e.textContent));
+  const runAuto = async () => {
+    stopAll(); const my = ++readTok;
+    for (const [i, c] of clips.entries()) {
+      if (my !== readTok) return;
+      const el = box.querySelector(`[data-clip="${i}"]`); el?.classList.add("reading"); el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      await playClip(id, c.t, c.end); el?.classList.remove("reading");
+    }
+    const first = box.querySelector('[data-sec="0"] .rd-body');
+    for (const el of first ? units(first) : []) await sayEl(el, my);
+    for (const el of box.querySelectorAll(".rd-norms .rd-s")) await sayEl(el, my);
+    if (my === readTok) { R.st.read = true; studyTick(); X.save(); box.querySelector("[data-read-done]")?.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  };
+  const bindRead = () => {
+    box.querySelectorAll(".rd-box").forEach((el) => linkLaws(el, lectureLaw(lec)));
+    box.querySelector("[data-auto]")?.addEventListener("click", runAuto);
+    box.querySelector("[data-stop]")?.addEventListener("click", stopAll);
+    box.querySelectorAll("[data-rate]").forEach((b) => (b.onclick = () => { X.pref.set("ttsRate", +b.dataset.rate); box.querySelectorAll("[data-rate]").forEach((x) => x.classList.toggle("on", x === b)); }));
+    box.querySelectorAll("[data-play-clip]").forEach((b) => (b.onclick = () => { stopAll(); const c = clips[+b.dataset.playClip]; playClip(id, c.t, c.end); }));
+    box.querySelectorAll("[data-say-sec]").forEach((b) => (b.onclick = async () => { stopAll(); const my = ++readTok; for (const el of units(box.querySelector(`[data-sec="${b.dataset.saySec}"] .rd-body`))) await sayEl(el, my); }));
+    box.querySelectorAll("[data-zh]").forEach((b) => (b.onclick = () => { const z = b.closest(".rd-sec").querySelector(".rd-zh"); z.hidden = !z.hidden; b.textContent = z.hidden ? "中文对照" : "收起中文"; }));
+    box.querySelector("[data-read-done]")?.addEventListener("click", () => { R.st.read = true; setStage("out"); });
+    // 点一句朗读（条文链接、按钮除外）
+    box.querySelectorAll(".rd-body, .rd-norms").forEach((root) => root.addEventListener("click", (e) => {
+      if (e.target.closest("a, button")) return;
+      const el = e.target.closest("li, p"); if (!el || !root.contains(el)) return;
+      stopAll(); sayEl(el, ++readTok);
+    }));
+  };
+
+  // ---------- ④：○× ----------
+  const qs = data?.quiz || [];
+  const S = X.state(); S.quiz ||= {};
+  const qk = (i) => `${id}#${i}`;
+  let qres = {};
+  const quizHtml = () => !qs.length ? `<div class="empty">这一讲没有 ○× 题。<div class="st-btns" style="justify-content:center"><button class="act" data-finish>完成这一讲 ✓</button></div></div>`
+    : `<div class="row"><span id="qScore" class="muted small">按 <kbd>O</kbd> / <kbd>X</kbd> 回答当前题。答错的明天进复习</span></div>
+      ${qs.map((q, i) => `<div class="card quiz ${qres[i] == null ? "" : qres[i] ? "right" : "wrong"}" data-qi="${i}"><div class="qq"><span class="qn">${i + 1}</span><span lang="ja">${esc(q.q)}</span></div>
+        <div class="meta">${q.t != null ? `<button class="sq-t" data-pv="${id}" data-pt="${q.t}">▶ ${ts(q.t)}</button>` : ""}<span class="sp"></span>
+          <span class="ox"><button data-ox="1">○</button><button data-ox="0">×</button></span></div>
+        <div class="slot">${qres[i] == null ? "" : `<div class="why"><b>${qres[i] ? "正解" : "不正解"}</b>　答案是 ${q.a ? "○" : "×"}。<span lang="ja">${esc(q.why)}</span></div>`}</div></div>`).join("")}
+      ${Object.keys(qres).length === qs.length ? `<div class="st st-end"><b>○× 做完了：${Object.values(qres).filter(Boolean).length} / ${qs.length}</b><div class="st-btns"><button class="act" data-finish>完成这一讲 ✓</button></div></div>` : ""}`;
+  const answerQ = (i, v) => {
+    if (qres[i] != null) return;
+    const right = qs[i].a === v; qres[i] = right;
+    const st = (S.quiz[qk(i)] ||= { n: 0, ok: 0 });
+    st.n++; if (right) st.ok++; st.last = right; st.at = Date.now();
+    studyTick(); X.save(); render(); box.querySelector(`[data-qi="${qs.findIndex((_, j) => qres[j] == null)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  const bindQuiz = () => {
+    box.querySelectorAll(".card.quiz").forEach((el) => linkLaws(el, lectureLaw(lec)));
+    box.querySelectorAll("[data-ox]").forEach((b) => (b.onclick = () => answerQ(+b.closest("[data-qi]").dataset.qi, b.dataset.ox === "1")));
+    box.querySelector("[data-finish]")?.addEventListener("click", () => { lectureFinish(id); render(true); });
+  };
+  const finishedHtml = () => `<div class="st st-end"><b>这一讲 4 步都完成了 ✓</b>
+    <div>已经加入「随身听复听清单」：明天通勤、散步时用随身听模式 1.25× 重听一遍原声。答错的提问、日语输出和 ○× 会出现在明天的复习里。</div>
+    <div class="st-btns"><a class="act" href="#/go">继续今天 →</a><a class="link" href="#/">回到今天的控制台</a></div></div>`;
+
+  // ---------- 画面 ----------
+  const render = (scroll) => {
+    let body = "";
+    if (R.stage === "say") body = !doc ? noScript() : feed(s1, "pos", `<div class="st st-end"><b>① 中文懂法 完成。</b><div>接下来听老师原声、读日文笔记，把刚懂的内容和日语对上。</div>
+      <div class="st-btns"><button class="act" data-stage-next="read">进入 ② 听读日语 →（自动开始）</button></div></div>`);
+    else if (R.stage === "read") body = readHtml();
+    else if (R.stage === "out") body = (light && !R.finished ? `<div class="pl-light"><span>本讲为过渡 / 非重点讲次</span><button class="act" data-light-skip>略过输出，直接进下一讲 →</button>
+        <span class="muted small">时间紧就跳过 ③④，这一讲照样算学完；写了的话也只有没写好的才进明天的复习</span></div>` : "") + (!doc ? noScript() : feed(s3, "opos", `<div class="st st-end"><b>③ 日语输出 完成。</b><div>${light ? "没写好的进了明天的复习（本讲是非重点讲，写对的不再塞进背诵池）。" : "所有日语输出都进了复习（写对的 3 天后，没写好的明天）。"}</div>
+      <div class="st-btns"><button class="act" data-stage-next="quiz">进入 ④ ○× 收尾 →</button></div></div>`));
+    else body = R.finished && !Object.keys(qres).length ? finishedHtml() + `<details class="pl-again"><summary>再做一遍 ○×</summary>${quizHtml()}</details>` : quizHtml() + (R.finished ? finishedHtml() : "");
+    box.innerHTML = tabs() + `<div class="pl-body pl-${R.stage}">${body}</div>` + (R.stage === "say" && doc ? askBoxHtml(id, R) : "");
+    box.querySelectorAll("[data-stage]").forEach((b) => (b.onclick = () => setStage(b.dataset.stage)));
+    box.querySelectorAll("[data-stage-next]").forEach((b) => (b.onclick = () => { R.st[R.stage] = true; setStage(b.dataset.stageNext, true); }));
+    box.querySelector("[data-skip-stage]")?.addEventListener("click", () => { R.st[R.stage] = true; setStage(R.stage === "say" ? "read" : "quiz", true); });
+    const gb = box.querySelector("[data-genbox]");
+    if (gb && ENV.api != null) { gb.querySelector("[data-gen]")?.addEventListener("click", () => genWatch(gb, true)); genWatch(gb, false); }
+    box.querySelector("[data-light-skip]")?.addEventListener("click", () => { R.st.out = true; lectureFinish(id); location.hash = "#/go"; });
+    if (R.stage === "say" && doc) { if (R.pos >= s1.length && !R.st.say) { R.st.say = true; X.save(); } bindFeed(s1, "pos"); bindAsk(id, R, render); }
+    if (R.stage === "out" && doc) { if (R.opos >= s3.length && !R.st.out) { R.st.out = true; X.save(); } bindFeed(s3, "opos"); }
+    if (R.stage === "read") bindRead();
+    if (R.stage === "quiz") bindQuiz();
+    if (scroll) {
+      const key = R.stage === "out" ? "opos" : "pos", list = R.stage === "out" ? s3 : s1;
+      const el = (R.stage === "say" || R.stage === "out") && (box.querySelector(`#st-${Math.min(R[key], list.length - 1)}`) || box.querySelector(".st-end"));
+      (el || box).scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+  render(R.pos > 0 || R.stage !== "say");
   bindPip(box);
+  // 笔记里的 [m:ss] 时间点 → 小窗口播放
+  box.addEventListener("click", (e) => { const b = e.target.closest(".tlink[data-t]"); if (b) { e.preventDefault(); e.stopPropagation(); pipOpen(id, +b.dataset.t); } });
   const onKey = (e) => {
     if (!location.hash.startsWith(`#/l/${id}`)) return document.removeEventListener("keydown", onKey);
-    if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
-    if ((e.key === " " || e.key === "Enter") && box.querySelector("[data-next]")) { e.preventDefault(); nextStep(); }
-    else if (e.key === "ArrowLeft" && R.pos > 0) { e.preventDefault(); goTo(R.pos - 1); }
-    else if (e.key === "ArrowRight" && R.pos < steps.length) { e.preventDefault(); nextStep(); }
+    if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) || e.metaKey || e.ctrlKey) return;
+    if (R.stage === "quiz") {
+      const i = qs.findIndex((_, j) => qres[j] == null);
+      if (i >= 0 && /^[oO]$/.test(e.key)) { e.preventDefault(); answerQ(i, true); }
+      if (i >= 0 && /^[xX]$/.test(e.key)) { e.preventDefault(); answerQ(i, false); }
+      return;
+    }
+    if (R.stage !== "say" && R.stage !== "out") return;
+    const key = R.stage === "out" ? "opos" : "pos", list = R.stage === "out" ? s3 : s1;
+    if ((e.key === " " || e.key === "Enter") && box.querySelector("[data-next]")) { e.preventDefault(); box.querySelector("[data-next]").click(); }
+    else if (e.key === "ArrowLeft" && R[key] > 0) { e.preventDefault(); box.querySelector("[data-prev]")?.click(); }
+    else if (e.key === "ArrowRight" && R[key] < list.length) { e.preventDefault(); box.querySelector("[data-fwd]")?.click(); }
   };
   document.addEventListener("keydown", onKey);
-  X.onLeave(() => { document.removeEventListener("keydown", onKey); pipClose(); });
+  // 缺脚本：一键生成 + 显示进度，生成完重新打开本讲（从 ① 中文懂法开始）
+  let genTimer = 0;
+  async function genWatch(gb, start) {
+    clearTimeout(genTimer);
+    const j = start ? await studyGen(id) : await studyJobs();
+    if (!gb.isConnected || !location.hash.startsWith(`#/l/${id}`)) return;
+    const g = genState(j, id);
+    if (!g) return;
+    if (g.s === "done" || (start && j?.status === "ready")) {
+      await X.reloadInv();
+      if (!ENV.local) { gb.innerHTML = `<span class="tc-ok">✓ 已生成</span><span class="muted small">线上版要等内容推送到仓库后才看得到；在这台电脑上打开 http://localhost:4180 现在就能学。</span>`; return; }
+      R.stage = "say"; R.pos = 0; X.save(); return viewStudy(id);
+    }
+    if (g.s === "running" || g.s === "queued") {
+      const min = g.s === "running" ? Math.floor((Date.now() - g.started) / 60e3) : 0;
+      gb.innerHTML = `<div class="gen-run">${g.s === "running" ? `<span><i class="gen-dot"></i> 后台生成中 · 已 ${min} 分钟</span><small>Opus 生成 → Gemini 逐条核对 → 修正，约 5–10 分钟；可以先去做别的，回来会自动打开</small>`
+        : `<span><i class="gen-dot"></i> 排队中，前面还有 ${g.ahead} 讲</span><small>后台一次只生成 1 讲，轮到这一讲会自动开始</small>`}</div>`;
+      genTimer = setTimeout(() => genWatch(gb, false), 10e3);
+      return;
+    }
+    if (g.s === "error") {
+      gb.innerHTML = `<div class="gen-err">上次生成没成功：${X.esc(g.error || "")}</div><button class="gen-go" data-gen>⚡ 再试一次</button>`;
+      gb.querySelector("[data-gen]").onclick = () => genWatch(gb, true);
+    }
+  }
+  X.onLeave(() => { clearTimeout(genTimer); document.removeEventListener("keydown", onKey); stopAll(); pipClose(); });
 }
 
 // ---------- 问老师（只从讲义回答，带出处） ----------
@@ -247,52 +480,6 @@ function bindAsk(id, R, render) {
   ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
 }
 
-// ---------- AI 复习：到期的提问和日语输出 ----------
-export async function viewStudyReview() {
-  const { app } = X;
-  const keys = dueReviews();
-  app.innerHTML = `<div class="toc-head"><a class="link" href="#/">← 科目</a><h1>AI 复习</h1></div>
-    <div class="study-ai" id="sa">${keys.length ? `<div class="muted small">今天到期 ${keys.length} 条：昨天答错、没答全的地方，和要用日语说出来的要点。</div>` : `<div class="empty">今天没有要复习的。学完一讲后，答错的和日语输出会在第二天出现在这里。</div>`}</div>`;
-  if (!keys.length) return;
-  const box = X.$("#sa");
-  bindPip(box);
-  X.onLeave(pipClose);
-  const docs = {};
-  let n = 0;
-  const show = async () => {
-    if (n >= keys.length) { box.innerHTML = `<div class="st st-end"><b>今天的复习做完了。</b></div>`; return; }
-    const [id, key] = keys[n].split("#");
-    docs[id] ||= await loadStudy(id).catch(() => null);
-    const st = docs[id] && flat(docs[id]).find((x) => x.sk === key);
-    if (!st) { delete srev()[keys[n]]; X.save(); n++; return show(); }
-    const lec = LECTURE_BY_ID[id];
-    const R = { res: {}, ans: {} };
-    box.innerHTML = `<div class="muted small">${n + 1} / ${keys.length} · ${SUBJECT_BY_ID[lec.subject].title} 第${lec.n}講</div>${stepHtml(id, { ...st, first: false }, R, true)}`;
-    const ta = box.querySelector("#stIn");
-    const finish = (r, extra) => {
-      R.res[st.sk] = r; R.ans[st.sk] = extra;
-      const v = srev()[keys[n]];
-      if (r === "good") { v.iv = Math.round((v.iv || 1) * 2.5); v.n = (v.n || 0) + 1; } else v.iv = 1;
-      v.due = addDays(v.iv); X.save();
-      box.innerHTML = `<div class="muted small">${n + 1} / ${keys.length} · ${SUBJECT_BY_ID[lec.subject].title} 第${lec.n}講 · 下次：${v.iv} 天后</div>${stepHtml(id, { ...st, first: false }, R, false)}<div class="st-btns"><button class="act" data-nx>下一条 →</button></div>`;
-      box.querySelector("[data-nx]").onclick = () => { n++; show(); };
-    };
-    box.querySelector("[data-check]")?.addEventListener("click", async (e) => {
-      const v = ta.value.trim(); if (!v) return;
-      e.target.disabled = true; e.target.textContent = "AI 对照老师原话中…";
-      try { const d = await check(id, st, v); finish(d.r, { a: v, fb: d.fb, again: d.again, fix: d.fix, lang: d.lang }); }
-      catch (err) { e.target.disabled = false; e.target.textContent = "提交"; X.toast("出错了：" + (err.message || err), 3000); }
-    });
-    box.querySelector("[data-show]").onclick = () => {
-      const el = box.querySelector(".st-btns");
-      el.outerHTML = `<div class="st-key">${st.k === "out" ? `<div lang="ja" class="ja-ref">${X.esc(st.ja)}</div>` : X.mdHtml(st.a)}${quotesHtml(id, st.quotes)}</div>
-        <div class="st-btns"><button data-sg="good">我答对了</button><button data-sg="partial">对了一部分</button><button data-sg="miss">不会</button></div>`;
-      box.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => finish(b.dataset.sg, { a: ta.value.trim(), self: true })));
-    };
-  };
-  show();
-}
-
 // ---------- 顶栏「传统 / AI」一键切换 ----------
 export function renderModeBtn() {
   const b = X.$("#modeBtn"); if (!b) return;
@@ -305,16 +492,4 @@ export function renderModeBtn() {
 export function bindModeBtn() {
   X.$("#modeBtn").onclick = () => { X.pref.set("mode", isAI() ? "trad" : "ai"); renderModeBtn(); X.toast(isAI() ? "已切换到 AI 学习模式" : "已切换到传统学习模式"); X.route(); };
   renderModeBtn();
-}
-// 首页（AI 模式）顶部的提示条
-export function homeBanner(inv) {
-  const due = dueReviews().length;
-  const ids = inv.study || [];
-  const S = X.state();
-  const go = ids.find((id) => !(S.study?.[id]?.done)) || ids[0];
-  const lec = go && LECTURE_BY_ID[go];
-  return `<div class="ai-banner"><b>AI 学习模式</b>
-    ${due ? `<a class="act" href="#/sreview">先复习：今天到期 ${due} 条</a>` : ""}
-    ${lec ? `<a class="act" href="#/l/${go}">${S.study?.[go]?.pos ? "继续" : "开始"}：${SUBJECT_BY_ID[lec.subject].title} 第${lec.n}講</a>` : ""}
-    <span class="muted small">已有 AI 版的讲次：${ids.length ? ids.map((id) => `${SUBJECT_BY_ID[LECTURE_BY_ID[id].subject].title}第${LECTURE_BY_ID[id].n}講`).join("、") : "还没有"}</span></div>`;
 }

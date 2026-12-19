@@ -3,8 +3,8 @@
 // S.aiPlan = { master, month, week, day, pendingMaster: {plan, note, t}, changes: [{t, d, text, note, levels}] }
 // 「调整规划」：说一句新情况，AI 判断影响到哪几层，只改需要改的；总规划的修改要点「采用」才生效。
 // 有总规划后，每天第一次打开首页自动补齐缺的层；这周落后或超前时提示让 AI 调整。
-import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=1cfcb54371";
-import { ENV, apiUrl } from "./store.js?v=1cfcb54371";
+import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=e338ac0488";
+import { ENV, apiUrl } from "./store.js?v=e338ac0488";
 
 let X; // app.js 传进来：$, esc, save, today, state(), cfg(), dueCards(), refresh()
 export const initPlan = (ctx) => (X = ctx);
