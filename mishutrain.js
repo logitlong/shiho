@@ -4,7 +4,7 @@
 // L1–L3 材料 = 《法哲学》原著（按句编号），批改 /api/mishu/train-check 只对照原文；L4/L5 走真题工坊（mishuessay.js）。
 // 过关标准（同一级 3 次 ✓ 升级，可手动跳级）是本站的练习设计，不是学校标准。
 // 记录：mflow["m:train"] = {level, pass:{1:n,…}}；mflow["m:start"] = {date}；每次作答 messay["m:t:<L>:<bid>/<uid>[#p]"] = {text, claim, verdict, fb, at}
-import { speak, stopSpeak } from "./speak.js?v=6672df8cf4";
+import { speak, stopSpeak } from "./speak.js?v=091ff091e1";
 
 let X, H;
 export function initMishuTrain(ctx, h) { X = ctx; H = h; }

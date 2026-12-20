@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>司法学习站</title>
 <script>try{var t=localStorage.getItem("shiho.theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=6672df8cf4">
+<link rel="stylesheet" href="style.css?v=091ff091e1">
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 </head>
@@ -13,7 +13,6 @@
 <header class="top">
   <a class="brand" href="#/">司法学习站</a>
   <button class="tool mode-btn track-btn" id="trackBtn" title="既修・司法 / 法科大学院・未修"></button>
-  <span class="goal" id="goal" title="考试日期可以在右上角「设置」里改"></span>
   <nav class="main-nav"><a href="#/sys">体系</a><a href="#/rank" title="司法試験・筑波・讲师・加藤：每个论点在哪里被当成重点">重点</a><a href="#/review">复习</a><a href="#/practice">答案练习</a><a href="#/laws">条文</a><a href="#/cases">判例</a><a href="#/fav">收藏</a><a href="#/exam" title="予備試験・司法試験 考试介绍">考试</a></nav>
   <nav class="main-nav mishu-nav"><a href="#/m">今天</a><a href="#/m/train">读写</a><a href="#/m/essay">真题</a><a href="#/m/read">教养</a><a href="#/m/prep">书类・面接</a><a href="#/m/logic" title="选修：JLF 旧适性试验">逻辑</a></nav>
   <label class="qbox" title="输入词语回车 = 全文搜索；输入「民法94」「憲法21条1項」回车 = 看条文">
@@ -23,16 +22,20 @@
     <button class="tool mode-btn" id="modeBtn"></button>
     <button class="tool local-btn" id="localBtn" hidden title="本地服务"><i></i><span>本地服务</span></button>
     <a class="tool sync-btn" id="syncBtn" href="#/sync" title="同步与设置"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg></a>
-    <a class="tool" href="#/guide" title="学习指引"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg></a>
-    <button class="tool" id="helpBtn" title="快捷键（?）"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
-    <span class="fz-wrap"><button class="tool" id="fzBtn" title="字号"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l5-13 5 13M4.8 14.5h6.4M14 19l3.5-8.5L21 19M15 16.5h5"/></svg></button></span>
-    <span class="fz-wrap"><button class="tool" id="setBtn" title="设置（考试日期、每日目标）"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span>
-    <button class="tool" id="themeBtn" title="夜间 / 日间"></button>
-    <button class="tool" id="fsBtn" title="全屏（F）"></button>
+    <span class="more-wrap"><button class="tool" id="moreBtn" title="更多" aria-label="更多" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+      <div class="more-pop" id="morePop" hidden>
+        <span class="goal" id="goal" title="考试日期可以在「设置」里改"></span>
+        <a class="tool" href="#/guide" title="学习指引" data-label="学习指引"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg></a>
+        <button class="tool" id="helpBtn" title="快捷键（?）" data-label="快捷键"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+        <span class="fz-wrap"><button class="tool" id="fzBtn" title="字号" data-label="字号"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l5-13 5 13M4.8 14.5h6.4M14 19l3.5-8.5L21 19M15 16.5h5"/></svg></button></span>
+        <span class="fz-wrap"><button class="tool" id="setBtn" title="设置（考试日期、每日目标）" data-label="设置（考试日期・每日目标）"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span>
+        <button class="tool" id="themeBtn" title="夜间 / 日间"></button>
+        <button class="tool" id="fsBtn" title="全屏（F）"></button>
+      </div></span>
   </div>
 </header>
 <main id="app"></main>
 <div class="help" id="help" hidden></div>
-<script type="module" src="app.js?v=6672df8cf4"></script>
+<script type="module" src="app.js?v=091ff091e1"></script>
 </body>
 </html>

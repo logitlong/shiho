@@ -1,16 +1,16 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=6672df8cf4";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=6672df8cf4";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=091ff091e1";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=091ff091e1";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=6672df8cf4";
-import { viewExam } from "./exam.js?v=6672df8cf4";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=6672df8cf4";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=6672df8cf4";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=6672df8cf4";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=6672df8cf4";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=6672df8cf4";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=6672df8cf4";
-import { initCases, viewCases } from "./cases.js?v=6672df8cf4";
-import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=6672df8cf4"; // 法科大学院・未修模块（#/m…）
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=091ff091e1";
+import { viewExam } from "./exam.js?v=091ff091e1";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=091ff091e1";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=091ff091e1";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=091ff091e1";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=091ff091e1";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=091ff091e1";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=091ff091e1";
+import { initCases, viewCases } from "./cases.js?v=091ff091e1";
+import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=091ff091e1"; // 法科大学院・未修模块（#/m…）
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -213,6 +213,18 @@ document.addEventListener("fullscreenchange", () => {
   document.documentElement.classList.toggle("fs", on);
   $("#fsBtn").innerHTML = on ? ICONS.shrink : ICONS.expand; $("#fsBtn").title = on ? "退出全屏（F）" : "全屏（F）";
 });
+// 顶栏「⋯」：距入试・学习指引・快捷键・字号・设置・日夜・全屏收在这里。点外面 / Esc / 换页 收起；
+// 菜单里点字号・设置会在菜单左边弹出原来的小面板，菜单保持打开
+function closeMore() { $("#morePop").hidden = true; $("#moreBtn").setAttribute("aria-expanded", "false"); }
+$("#moreBtn").onclick = (e) => {
+  e.stopPropagation();
+  const open = $("#morePop").hidden;
+  $("#morePop").hidden = !open; $("#moreBtn").setAttribute("aria-expanded", String(open));
+};
+$("#morePop").addEventListener("click", (e) => { if (e.target.closest("a[href], #helpBtn")) closeMore(); }, true); // 捕获阶段：快捷键按钮自己 stopPropagation
+document.addEventListener("click", (e) => { if (!e.target.closest(".more-wrap")) closeMore(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMore(); });
+window.addEventListener("hashchange", closeMore);
 
 // ---------- 首页 ----------
 const subjStat = (s) => {

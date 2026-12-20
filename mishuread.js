@@ -1,8 +1,8 @@
 // 未修・教养：书架 + 微单元 3 步（① 中文懂思辨 → ② 原著关键段 Edge TTS 听读 → ③ 正反论点素材卡）。
 // 脚本由 tools/mishu-read-gen.mjs 生成（原文按句号由程序从原著取，Gemini 交叉核对）；只超前 3 节滚动续杯（服务端每天最多自动 3 节），
 // 「⚡ 立即生成」插队。素材卡存 data/mishu/sync/cards/（随 git 同步）并进 mrev。
-import { linkLaws } from "./laws.js?v=6672df8cf4";
-import { speak, stopSpeak } from "./speak.js?v=6672df8cf4";
+import { linkLaws } from "./laws.js?v=091ff091e1";
+import { speak, stopSpeak } from "./speak.js?v=091ff091e1";
 
 let X, H;
 export function initMishuRead(ctx, h) { X = ctx; H = h; }

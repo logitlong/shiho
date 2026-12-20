@@ -11,13 +11,14 @@
 //   mprep["m:chk:<id>"] / ["m:due:<school>"] / ["m:sch:<id>"]                      死线清单・出愿截止日・关注的学校
 //   mrev["m:r:<kind>:<id>"]   = {kind, ref, due, iv, n, ...}                          复习（logic / read / card / rw）
 // 学习时长统一记进 S.days[今天]（热力图・学习地图都看这个）。
-import { ENV, apiUrl, localProbe } from "./store.js?v=6672df8cf4";
-import { stopSpeak } from "./speak.js?v=6672df8cf4";
-import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=6672df8cf4";
-import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=6672df8cf4";
-import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=6672df8cf4";
-import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=6672df8cf4";
-import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS } from "./mishutrain.js?v=6672df8cf4";
+import { ENV, apiUrl, localProbe } from "./store.js?v=091ff091e1";
+import { stopSpeak } from "./speak.js?v=091ff091e1";
+import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=091ff091e1";
+import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=091ff091e1";
+import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=091ff091e1";
+import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=091ff091e1";
+import { initMishuIv, viewIv } from "./mishuiv.js?v=091ff091e1";
+import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS } from "./mishutrain.js?v=091ff091e1";
 
 let X;
 const CAP_N = 15, CAP_MS = 15 * 60e3;
@@ -89,7 +90,7 @@ const H = { api, boot, lastBoot: () => bootMemo?.val, schools, cfg, dayGet, dayR
 
 export function initMishu(ctx) {
   X = ctx;
-  for (const f of [initMishuLogic, initMishuEssay, initMishuRead, initMishuPrep, initMishuTrain]) f(ctx, H);
+  for (const f of [initMishuLogic, initMishuEssay, initMishuRead, initMishuPrep, initMishuTrain, initMishuIv]) f(ctx, H);
   const b = X.$("#trackBtn");
   if (b) b.onclick = () => {
     const inM = isM();
@@ -124,6 +125,7 @@ export async function viewMishu(sub, a, b) {
   if (sub === "essay") return viewEssay(a, b);
   if (sub === "read") return viewRead(a, b);
   if (sub === "prep") return viewPrep(a);
+  if (sub === "iv") return viewIv(a, b);
   if (sub === "review") return viewMReview();
   if (sub === "go") return goNext();
   return viewConsole();

@@ -1468,30 +1468,6 @@ a.cs-gt:hover { color: var(--accent); }
 .m-book .tc-row > a { flex: 1; min-width: 0; text-decoration: none; }
 .top .brand, .tool.track-btn { flex: none; white-space: nowrap; }
 
-/* ---------- 顶栏：两行（2026-12-21）----------
-   一行塞不下：站名＋既修/未修＋距入试＋8 个栏目＋搜索＋十来个按钮，1000px 宽时栏目被挤成 0 宽。
-   第 1 行 = 站名・切换・距入试 …… 搜索（占中间空位）・工具；第 2 行 = 栏目，独占一行，当前栏目下划线贴着顶栏底线。
-   手机（≤640px）沿用上面原来的布局。 */
-@media (min-width: 641px) {
-  .top { flex-wrap: wrap; align-items: center; column-gap: 0; row-gap: 0; padding: 9px 20px 0; }
-  .top .brand { order: 1; flex: none; margin-right: 14px; }
-  .top .tool.track-btn { order: 2; margin: 0 12px 0 0; }
-  .top .goal { order: 3; display: inline; flex: none; margin: 0; padding-left: 12px; }
-  .top .qbox { order: 4; display: flex; flex: 1 1 110px; min-width: 100px; max-width: 300px; width: auto; margin-left: auto; } /* 先按小的排，有空位再长到 300 */
-  .top .tools { order: 5; flex: none; margin-left: 12px; }
-  .top .tool.mode-btn { flex: none; white-space: nowrap; }
-  .top .main-nav, .track-m .top .mishu-nav { order: 6; flex: 0 0 100%; margin: 4px 0 0 !important; gap: 28px; font-size: 14.5px; }
-  .top .main-nav a { padding: 7px 0 9px; margin-bottom: -1px; }
-}
-@media (min-width: 641px) and (max-width: 1000px) {
-  .top .goal { display: none; }
-  .top .main-nav, .track-m .top .mishu-nav { gap: 22px; }
-}
-@media (min-width: 641px) and (max-width: 820px) {
-  .top .local-btn span, .top #helpBtn, .top #fsBtn { display: none; }
-  .top .brand { margin-right: 10px; } .top .tool.track-btn { margin-right: 8px; }
-  .top .tools { margin-left: 6px; gap: 0; }
-}
 /* 未修・读写阶梯（mishutrain.js，2026-12-21） */
 .m-step0 { border-color: var(--accent) !important; }
 .m-lvbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; color: var(--faint); margin-bottom: 8px; }
@@ -1510,10 +1486,8 @@ a.cs-gt:hover { color: var(--accent); }
 .m-v.good { color: var(--ok); } .m-v.part { color: #b98a2e; } .m-v.miss { color: var(--accent); }
 .m-cover { padding-left: 18px; font-size: 14px; } .m-cover li.ok { color: inherit; } .m-cover li { cursor: default; }
 .m-up { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--ok); border-radius: 6px; }
-/* 手机：第 1 行 = 站名＋工具（快捷键、学习指引图标在手机上收起；指引从首页横幅进）；
-   第 2 行 = 既修/未修切换（缩小）＋栏目（可横向滑）＋搜索图标 */
+/* 手机：第 1 行 = 站名＋工具（次要按钮在「⋯」里）；第 2 行 = 既修/未修切换（缩小）＋栏目（可横向滑）＋搜索图标 */
 @media (max-width: 640px) {
-  .top .tools a[href="#/guide"], .top #helpBtn { display: none; }
   .top .tool.track-btn { order: 3; flex: none; height: 24px; margin: 0 12px 0 0; font-size: 11.5px; }
   .top .track-btn span { padding: 1px 6px; }
   .top .main-nav, .track-m .top .mishu-nav { flex: 1 1 0 !important; min-width: 0; }
@@ -1521,5 +1495,41 @@ a.cs-gt:hover { color: var(--accent); }
 @media (max-width: 640px) { /* 站名＋工具挤进一行（360px 宽的安卓也放得下） */
   .top .brand { letter-spacing: .02em; }
   .top .brand::before { margin-right: 7px; }
-  .top .tools .tool:not(.mode-btn):not(.local-btn) { width: 30px; }
+  .top .tools > .tool:not(.mode-btn):not(.local-btn), .top .more-wrap > .tool { width: 30px; } /* 只管顶栏上的图标，不管「⋯」菜单里的 */
 }
+
+/* ---------- 顶栏：一行（2026-12-21）----------
+   站名・既修/未修・栏目 …… 搜索・传统/AI・本地服务・同步・「⋯」。
+   距入试・学习指引・快捷键・字号・设置・日夜・全屏收进「⋯」（index.html #morePop，app.js 开关）。
+   搜索：宽屏是输入框，窄一点收成放大镜，点了在顶栏右边展开。手机（≤640px）沿用两行布局。 */
+.more-wrap { position: relative; display: inline-flex; }
+.more-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; display: flex; flex-direction: column; width: max-content; min-width: 200px; max-width: calc(100vw - 24px); padding: 6px;
+  background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(0,0,0,.16); }
+.more-pop[hidden] { display: none; }
+.top .more-pop .goal { display: block !important; flex: none; margin: 0 0 4px; padding: 6px 10px 9px; border: 0; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.track-m .top .more-pop .goal { display: none !important; }
+.more-pop .fz-wrap { display: flex; }
+.top .more-pop .tool { width: 100%; height: 34px; justify-content: flex-start; gap: 10px; padding: 0 10px; font-size: 13.5px; color: var(--ink); white-space: nowrap; }
+.top .more-pop .tool svg { flex: none; color: var(--muted); }
+.more-pop .tool[data-label]::after { content: attr(data-label); }
+.more-pop #themeBtn::after, .more-pop #fsBtn::after { content: attr(title); }
+.more-pop .fz-pop { right: calc(100% + 12px); top: 0; } /* 字号・设置面板在菜单左边弹出 */
+#moreBtn[aria-expanded="true"] { color: var(--ink); background: color-mix(in srgb, var(--line) 60%, transparent); }
+@media (min-width: 641px) {
+  .top { position: relative; flex-wrap: nowrap; align-items: center; gap: 0; height: 52px; padding: 0 20px; }
+  .top .brand { order: 1; flex: none; margin-right: 14px; }
+  .top .tool.track-btn { order: 2; flex: none; margin: 0 24px 0 0; }
+  .top .main-nav, .track-m .top .mishu-nav { order: 3; flex: 1 1 auto; min-width: 0; align-self: stretch; margin: 0 !important; gap: 22px; font-size: 14px; }
+  .top .main-nav a { display: flex; align-items: center; padding: 0; margin-bottom: -1px; }
+  .top .qbox { order: 4; display: flex; flex: none; width: 210px; margin: 0 0 0 16px; }
+  .top .tools { order: 5; flex: none; gap: 2px; margin-left: 12px; padding-left: 10px; border-left: 1px solid var(--line); }
+  .top .tool.mode-btn { flex: none; white-space: nowrap; }
+}
+@media (min-width: 641px) and (max-width: 1280px) { /* 搜索收成放大镜，点了展开 */
+  .top .qbox { width: 34px; height: 32px; margin-left: 10px; padding: 0; justify-content: center; border-color: transparent; background: none; color: var(--muted); }
+  .top .qbox input { width: 0; flex: 0; padding: 0; }
+  .top .qbox:focus-within { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); z-index: 30; width: min(360px, calc(100% - 40px)); padding: 4px 10px;
+    justify-content: flex-start; border-color: var(--muted); background: var(--paper); }
+  .top .qbox:focus-within input { flex: 1; width: auto; }
+}
+@media (min-width: 641px) and (max-width: 1080px) { .top .local-btn span { display: none; } .top .main-nav, .track-m .top .mishu-nav { gap: 18px; } }
