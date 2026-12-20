@@ -1,14 +1,15 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=54077ef73b";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=54077ef73b";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=3b233f1ce8";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=3b233f1ce8";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=54077ef73b";
-import { viewExam } from "./exam.js?v=54077ef73b";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=54077ef73b";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=54077ef73b";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=54077ef73b";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=54077ef73b";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=54077ef73b";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=54077ef73b";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=3b233f1ce8";
+import { viewExam } from "./exam.js?v=3b233f1ce8";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=3b233f1ce8";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=3b233f1ce8";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=3b233f1ce8";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=3b233f1ce8";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=3b233f1ce8";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=3b233f1ce8";
+import { initCases, viewCases } from "./cases.js?v=3b233f1ce8";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -1333,7 +1334,7 @@ function route() {
   if (r === "p") return viewProblem(id);
   if (r === "a") return viewAnswer(id);
   if (r === "search") return viewSearch(decodeURIComponent(id || ""), a2 || "");
-  if (r === "cases") return viewCases();
+  if (r === "cases") return viewCases(id, a2);
   if (r === "guide") return viewGuide();
   if (r === "exam") return viewExam({ app });
   if (r === "laws") return viewLaws(id, a2);
@@ -1354,6 +1355,7 @@ app.addEventListener("click", (e) => {
 });
 const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, reloadInv: loadInventory, onLeave: (f) => leaveFns.push(f), route: () => route(), loadYT };
 initPages(ctx);
+initCases(ctx);
 initStudy(ctx);
 initToday(ctx);
 bindModeBtn();

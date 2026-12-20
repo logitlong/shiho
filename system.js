@@ -2,10 +2,10 @@
 //   #/sys/<科目>[/<节点>]   科目体系图：法律的 編・章・節 → 讲次 → 论点
 //   #/t/<论点id>            论点页：讲到它的讲次、条文、判例、和其他论点的关系
 // 数据：loadSystem()（tools/graph.mjs，条文 ↔ 讲次）、loadTopics()（tools/topics.mjs，论点网）
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=54077ef73b";
-import { loadSystem, loadTopics } from "./store.js?v=54077ef73b";
-import { linkLaws, SUBJECT_LAW, lectureLaw } from "./laws.js?v=54077ef73b";
-import { topicEvidence } from "./rank.js?v=54077ef73b";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=3b233f1ce8";
+import { loadSystem, loadTopics } from "./store.js?v=3b233f1ce8";
+import { linkLaws, SUBJECT_LAW, lectureLaw } from "./laws.js?v=3b233f1ce8";
+import { topicEvidence } from "./rank.js?v=3b233f1ce8";
 
 let X;
 export const initSystem = (ctx) => (X = ctx);
@@ -207,7 +207,7 @@ export async function viewTopic(id) {
         ${t.arts.length ? `<div class="tp-sec"><div class="lk-h">条文</div><div class="lk-arts">${t.arts.map((a) => `<span class="art">${artText(a, law)}</span>`).join("")}</div></div>` : ""}
         <div class="tp-sec"><div class="lk-h">讲到它的讲次<span class="muted small">深色 = 正面讲，淡色 = 顺带提到</span></div>
           ${t.lectures.map((y) => lecLink(y.id, y.t, y.main ? "" : "minor")).join("")}</div>
-        ${t.cases.length ? `<div class="tp-sec"><div class="lk-h">判例</div>${t.cases.map((c) => `<a class="case-chip" href="#/cases" title="在判例索引里找">${esc(c)}</a>`).join("")}</div>` : ""}
+        ${t.cases.length ? `<div class="tp-sec"><div class="lk-h">判例</div>${t.cases.map((c) => `<a class="case-chip" href="#/cases/all/${encodeURIComponent(c)}" title="在判例索引里找">${esc(c)}</a>`).join("")}</div>` : ""}
         ${t.cards.length ? `<div class="tp-sec"><div class="lk-h">论证卡片</div><span class="muted small">${t.cards.length} 张：</span>${[...new Set(t.cards.map((k) => k.split("#")[0]))].map((lid) => `<a class="link" href="#/l/${lid}//cards">第${LECTURE_BY_ID[lid]?.n}講的卡片</a>`).join("　")}</div>` : ""}
       </div>
       <div class="tp-side">
