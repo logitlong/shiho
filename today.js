@@ -6,11 +6,11 @@
 //   4. 周日：筑波真题解剖伴读（tools/kakomon-gen.mjs 生成）
 // 记录：S.flow.cfg.subj[科目] = {on, tier, perDay（0/没有 = 自动按截止日算）}（旧的 cfg.tier / cfg.perDay 只用来给民法当初始值）；S.flow["d:日期"] = {rev:已复习条数, ms:复习用时}；S.flow["kg:题id"] = {done:日期}
 //       讲次的完成在 S.study[讲id].finished（study.js），复听在 S.study[讲id].listen
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=9b13008f6e";
-import { ENV, loadCore, loadLecture, loadStudy, loadKakomonGuides, loadKakomonGuide, studyAhead, studyJobs } from "./store.js?v=9b13008f6e";
-import { genState, flat, srev, rec, stepHtml, check, quotesHtml, bindPip, pipClose, pipOpen, addDays, ts, lectureFinish } from "./study.js?v=9b13008f6e";
-import { linkLaws, lectureLaw, SUBJECT_LAW } from "./laws.js?v=9b13008f6e";
-import { speak, stopSpeak } from "./speak.js?v=9b13008f6e";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=54077ef73b";
+import { ENV, loadCore, loadLecture, loadStudy, loadKakomonGuides, loadKakomonGuide, studyAhead, studyJobs } from "./store.js?v=54077ef73b";
+import { genState, flat, srev, rec, stepHtml, check, quotesHtml, bindPip, pipClose, pipOpen, addDays, ts, lectureFinish } from "./study.js?v=54077ef73b";
+import { linkLaws, lectureLaw, SUBJECT_LAW } from "./laws.js?v=54077ef73b";
+import { speak, stopSpeak } from "./speak.js?v=54077ef73b";
 
 let X;
 export function initToday(ctx) { X = ctx; }

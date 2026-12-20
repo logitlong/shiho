@@ -24,7 +24,10 @@ export async function detectEnv() {
   return ENV;
 }
 // 线上版：电脑上在后台试一下本机服务开没开（Chrome 第一次会问「允许访问本地网络」）
-export async function probeLocal() {
+let probing = null; // 正在试本机服务的那次请求；朗读开始前等它一下，免得刚打开页面时先用了浏览器朗读
+export const localProbe = () => probing;
+export function probeLocal() { return (probing ||= probeOnce().finally(() => (probing = null))); }
+async function probeOnce() {
   if (ENV.api != null) return true;
   const touchOnly = matchMedia("(pointer: coarse)").matches && !matchMedia("(pointer: fine)").matches;
   if (touchOnly) return false;
@@ -36,13 +39,16 @@ export async function probeLocal() {
 }
 // 现在本地服务开没开（顶栏开关用）。开着就把 ENV.api 指过去，关着就清掉
 export const touchOnly = () => matchMedia("(pointer: coarse)").matches && !matchMedia("(pointer: fine)").matches;
+// 偶尔一次没应答（电脑忙、刚从睡眠醒来）不算关了：连续两次没应答才把 ENV.api 清掉，免得朗读等中途掉回浏览器朗读
+let missed = 0;
 export async function checkLocal() {
   const base = ENV.local ? "" : LOCAL;
   try {
     const h = await fetch(`${base}/api/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) }).then((r) => r.json());
-    if (h.ok) { ENV.api = base; return h; }
+    if (h.ok) { ENV.api = base; missed = 0; return h; }
   } catch {}
-  ENV.api = null;
+  if (ENV.api != null && ++missed < 2) return { ok: true, missed: true }; // 顶栏先照旧显示开着
+  ENV.api = null; missed = 0;
   return null;
 }
 // 关闭本地服务。还有批改在跑时返回 {busy:[...]}，force 才强制关

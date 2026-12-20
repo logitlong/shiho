@@ -1,14 +1,14 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=9b13008f6e";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=9b13008f6e";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=54077ef73b";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=54077ef73b";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=9b13008f6e";
-import { viewExam } from "./exam.js?v=9b13008f6e";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=9b13008f6e";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=9b13008f6e";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=9b13008f6e";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=9b13008f6e";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=9b13008f6e";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=9b13008f6e";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=54077ef73b";
+import { viewExam } from "./exam.js?v=54077ef73b";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=54077ef73b";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=54077ef73b";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=54077ef73b";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=54077ef73b";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=54077ef73b";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=54077ef73b";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
