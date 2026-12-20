@@ -2,10 +2,10 @@
 // 数据：loadCasesIndex()（data/index/cases.json：每讲字幕里讲到的判例 {name, court, point, t, id}）。
 // 同名判例合并成一件，列出讲到它的所有讲次。裁判所级别、年份只从 court 字段解析，解析不出就算「未注明」「年代不明」，不推测。
 // 路由：#/cases/<科目id|all>/<搜索词>
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID, LECTURES } from "./toc.js?v=3b233f1ce8";
-import { linkLaws, SUBJECT_LAW } from "./laws.js?v=3b233f1ce8";
-import { loadCasesIndex, loadRank } from "./store.js?v=3b233f1ce8";
-import { lecBadges } from "./rank.js?v=3b233f1ce8";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID, LECTURES } from "./toc.js?v=6672df8cf4";
+import { linkLaws, SUBJECT_LAW } from "./laws.js?v=6672df8cf4";
+import { loadCasesIndex, loadRank } from "./store.js?v=6672df8cf4";
+import { lecBadges } from "./rank.js?v=6672df8cf4";
 
 let X;
 export const initCases = (ctx) => (X = ctx);

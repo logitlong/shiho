@@ -2,8 +2,8 @@
 // 每个论点在哪里被当成重点，全部是外部出处（tools/rank.mjs 生成 data/index/rank.json），不是 AI 的判断：
 //   s 司法試験・y 予備試験（法務省 出題趣旨）、k 筑波（大学公开的既修者笔试 问题・出題趣旨）、i 讲师讲课时说的ランク、kato 加藤ゼミナール公开的一覧
 // 筛选：点「司法試験」「筑波」等出处；选了几个时可以切换「同时出现」/「任一」。上面一行数字直接回答「司法和筑波重合多少」。
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=3b233f1ce8";
-import { loadRank } from "./store.js?v=3b233f1ce8";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=6672df8cf4";
+import { loadRank } from "./store.js?v=6672df8cf4";
 
 let X;
 export const initRank = (ctx) => (X = ctx);

@@ -208,7 +208,10 @@ export async function loadKakomonGuide(id) {
 //       lawStar:{"法令id:条":{on}}, chat:{讲id:{msgs:[{id,q,a,vt,at,fav}]}}, days:{日期:秒}, aiPlan:{master,month,week,day,…}（见 plan.js）, resetAt, resetSubj:{科目:时间} }
 // 每条记录带修改时间 t，合并时各取较新的一份。
 // flow：AI 模式「▶ 开始今天」的设置（cfg：档位）和每天的复习计数（d:日期）、真题伴读（kg:题id），见 today.js
-const COLLS = ["lectures", "cards", "quiz", "drafts", "lawStar", "chat", "study", "srev", "flow"];
+// 未修模块（mishu*.js）：只往后追加，不改旧的。键一律以「m:」开头，和既修讲次 id（minpo-001）分开，按科目重置不会碰到；
+//   mlogic 逻辑题 / messay 小论文 / mread 教养微单元 / mprep 资格清单・书类 / mrev 未修复习 / mflow 未修控制台设置和每日计数
+const COLLS = ["lectures", "cards", "quiz", "drafts", "lawStar", "chat", "study", "srev", "flow",
+  "mlogic", "messay", "mread", "mprep", "mrev", "mflow"];
 export function norm(s) {
   s ||= {};
   for (const c of COLLS) s[c] ||= {};
@@ -286,6 +289,7 @@ export function resetState(S, subj, keepNotes) {
   if (subj) S.resetSubj[subj] = now; else S.resetAt = now;
   const hit = (k) => !subj || subjOf(k) === subj;
   const keepCfg = !subj && S.flow?.cfg; // 科目开关・档位・每天讲数是设置，不是进度：全部重置时保留（只清 d:* 每日复习计数、kg:* 真题已读）
+  const keepMCfg = !subj && S.mflow?.cfg; // 未修控制台各子线的开关・份量同样是设置
   for (const c of COLLS) {
     if (!subj && c === "lawStar") continue; // 条文标星不算学习进度
     if (c === "drafts" && subj) continue;
@@ -295,6 +299,7 @@ export function resetState(S, subj, keepNotes) {
   if (keepNotes) for (const [k, v] of Object.entries(KEEP_CHAT)) if (hit(k)) S.chat[k] = { ...v, t: now + 1 };
   if (!subj) for (const [k, v] of Object.entries(KEEP_STAR)) S.lawStar[k] = { ...v, t: now + 1 };
   if (keepCfg) S.flow.cfg = { ...keepCfg, t: now + 1 };
+  if (keepMCfg) S.mflow.cfg = { ...keepMCfg, t: now + 1 };
   return S;
 }
 let KEEP = {}, KEEP_STAR = {}, KEEP_CHAT = {};

@@ -3,8 +3,8 @@
 // S.aiPlan = { master, month, week, day, pendingMaster: {plan, note, t}, changes: [{t, d, text, note, levels}] }
 // 「调整规划」：说一句新情况，AI 判断影响到哪几层，只改需要改的；总规划的修改要点「采用」才生效。
 // 有总规划后，每天第一次打开首页自动补齐缺的层；这周落后或超前时提示让 AI 调整。
-import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=3b233f1ce8";
-import { ENV, apiUrl } from "./store.js?v=3b233f1ce8";
+import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=6672df8cf4";
+import { ENV, apiUrl } from "./store.js?v=6672df8cf4";
 
 let X; // app.js 传进来：$, esc, save, today, state(), cfg(), dueCards(), refresh()
 export const initPlan = (ctx) => (X = ctx);
@@ -92,7 +92,8 @@ async function planContext() {
   try { // 答案练习做了多少（要本地服务）
     const [ans, probs] = await Promise.all([fetch(apiUrl("/api/answers")).then((r) => r.json()), fetch(apiUrl("/api/problems")).then((r) => r.json())]);
     const bySubj = {}; for (const a of ans) { const p = probs.find((x) => x.id === a.problem); if (p) bySubj[p.subject] = (bySubj[p.subject] || 0) + 1; }
-    lines.push(`【答案练习】题库 ${probs.length} 题（司法試験・予備試験 論文过去问；筑波本校过去问还没导入）；已作答 ${ans.length} 份` + (ans.length ? `（${Object.entries(bySubj).map(([k, n]) => `${SUBJECT_BY_ID[k]?.title || k} ${n}`).join("、")}）` : ""));
+    const n = (f) => probs.filter(f).length, ls = probs.filter((p) => p.source === "lawschool");
+    lines.push(`【答案练习】题库 ${probs.length} 题（司法試験・予備試験 論文过去问 ${n((p) => p.source === "kakomon")}；筑波本校过去问 ${n((p) => p.school === "tkb")}；其他法科大学院既修者入试 ${ls.length - n((p) => p.school === "tkb")} 题 / ${new Set(ls.map((p) => p.school)).size - (ls.some((p) => p.school === "tkb") ? 1 : 0)} 校）；已作答 ${ans.length} 份` + (ans.length ? `（${Object.entries(bySubj).map(([k, n]) => `${SUBJECT_BY_ID[k]?.title || (k === "jitsumu" ? "法律実務基礎科目" : k)} ${n}`).join("、")}）` : ""));
   } catch {}
   if (A.master) lines.push(`\n【已有总规划】${tipsOf(A.master).join("；")}\n` + A.master.phases.map((x) => `${x.from}〜${x.to} ${x.title}（${x.books?.join(",") || ""}；平日 ${x.mins} 分 / 周末 ${x.minsWeekend} 分）：${(x.goals || []).join("；")}`).join("\n")
     + (A.master.milestones?.length ? `\n里程碑：${A.master.milestones.map((m) => `${m.d} ${m.text}`).join("；")}` : "") + (A.master.habits?.length ? `\n习惯：${A.master.habits.join("；")}` : ""));

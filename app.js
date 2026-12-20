@@ -1,15 +1,16 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=3b233f1ce8";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=3b233f1ce8";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=6672df8cf4";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=6672df8cf4";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=3b233f1ce8";
-import { viewExam } from "./exam.js?v=3b233f1ce8";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=3b233f1ce8";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=3b233f1ce8";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=3b233f1ce8";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=3b233f1ce8";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=3b233f1ce8";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=3b233f1ce8";
-import { initCases, viewCases } from "./cases.js?v=3b233f1ce8";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=6672df8cf4";
+import { viewExam } from "./exam.js?v=6672df8cf4";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=6672df8cf4";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=6672df8cf4";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=6672df8cf4";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=6672df8cf4";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=6672df8cf4";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=6672df8cf4";
+import { initCases, viewCases } from "./cases.js?v=6672df8cf4";
+import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=6672df8cf4"; // 法科大学院・未修模块（#/m…）
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -1321,6 +1322,8 @@ function route() {
   const [, r, id, a2, a3] = location.hash.split("/");
   window.scrollTo(0, 0);
   document.querySelectorAll(".top nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#/${r || ""}`));
+  syncTrack(); // 未修顶栏 ⇄ 既修顶栏
+  if (r === "m") return viewMishu(id, a2, a3);
   // AI 学习模式：首页 = 「▶ 开始今天」控制台；讲次页 = 单讲 4 步流水线；复习 = 合并复习（封顶 15 条 / 15 分钟）。传统模式不受影响
   if (!r && isAI()) return viewToday();
   if (r === "go") return goNext();
@@ -1362,6 +1365,7 @@ bindModeBtn();
 initSystem(ctx);
 initPlan({ ...ctx, cfg, dueCards, rank: () => RANK });
 initRank(ctx);
+initMishu(ctx);
 // 同步按钮
 function renderSyncBtn() {
   const b = $("#syncBtn"); if (!b) return;
