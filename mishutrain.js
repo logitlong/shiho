@@ -1,35 +1,93 @@
 // 未修・主线：第 0 步「看清目标」(#/m/start) + 读写阶梯 (#/m/train)。2026-12-21 改订（docs/未修模块改造方案.md「〇、学习顺序」）。
-// 学习者会日语、没有学术读写训练 → 从考试倒推、由小到大：
-//   L1 段落の芯（一段找主张句 + 60 字要旨）→ L2 節の要約（200 字）→ L3 全文要約（400 / 600 字）→ L4 要約＋見解（公开课题文真题）→ L5 本番限时
-// L1–L3 材料 = 《法哲学》原著（按句编号），批改 /api/mishu/train-check 只对照原文；L4/L5 走真题工坊（mishuessay.js）。
+// 学习者会日语、没有学术读写训练 → 从考试倒推、由小到大。材料全部是各校公开的未修小论文真题课题文（不再用《法哲学》，那本留给「教养」）：
+//   L1 段落の芯（课题文一段：找主张句 + 60 字要旨）→ L2 数段の要約（连续几段 150/200 字）→ L3 全文要約（按真题的要約设问字数）
+//   → L4 読解設問（真题里「说明筆者の考え」类设问，按原题字数）→ L5 本番（真题全套含见解，限时，在真题工坊）
+// 每篇真题第一次用到时，服务器整理一次段落・句子・设问（/api/mishu/train-src/<eid>，AI 只给行号）；批改 /api/mishu/train-check 只对照课题文（L3/L4 加学校公表的出题趣旨）。
 // 过关标准（同一级 3 次 ✓ 升级，可手动跳级）是本站的练习设计，不是学校标准。
-// 记录：mflow["m:train"] = {level, pass:{1:n,…}}；mflow["m:start"] = {date}；每次作答 messay["m:t:<L>:<bid>/<uid>[#p]"] = {text, claim, verdict, fb, at}
-import { speak, stopSpeak } from "./speak.js?v=091ff091e1";
+// 记录：mflow["m:train"] = {level, pass:{1:n,…}}；mflow["m:start"] = {date}；每次作答 messay["m:t:<L>:<eid>[#段/范围/设问]"] = {text, claim, verdict, fb, at}
+import { speak, stopSpeak } from "./speak.js?v=d1e445f64f";
 
 let X, H;
 export function initMishuTrain(ctx, h) { X = ctx; H = h; }
 export const LEVELS = [
-  [1, "段落の芯", "一段（3–10 句）：点出主张句 + 60 字以内一句要旨"],
-  [2, "節の要約", "一节（约 1,000–2,000 字）：200 字以内要約"],
-  [3, "全文要約", "一节长文（约 2,000–4,500 字）：400 / 600 字以内要約（日大形式）"],
-  [4, "要約＋見解", "公开课题文的真题：要約 + 自己的见解（真题工坊 ②③④）"],
-  [5, "本番", "同类真题限时全真作答（日大 90 分）+ 双 AI 6 维批改"],
+  [1, "段落の芯", "真题课题文的一段：点出主张句 + 60 字以内一句要旨"],
+  [2, "数段の要約", "课题文连续几段（约 600–1,600 字）：150 / 200 字以内要約"],
+  [3, "全文要約", "整篇课题文：按真题的要約设问字数（没有就 400 / 600 字）"],
+  [4, "読解設問", "真题里「说明筆者的观点・理由」的设问，按原题字数作答，对照出题趣旨批改"],
+  [5, "本番", "真题全套（含自己的见解）限时作答（日大 90 分）+ 双 AI 6 维批改"],
 ];
 const PASS = 3;
 const T = () => (H.coll("mflow")["m:train"] ||= { level: 1, pass: {} });
 const tries = () => H.coll("messay");
-const tkey = (L, bid, uid, p) => `m:t:${L}:${bid}/${uid}${p != null ? `#${p}` : ""}`;
+const tkey = (L, eid, sub) => `m:t:${L}:${eid}${sub != null ? `#${sub}` : ""}`;
 const cnt = (s) => [...String(s || "").replace(/\s/g, "")].length;
 export const started = () => !!H.coll("mflow")["m:start"]?.date;
 export const trainLevel = () => T().level || 1;
 const passOf = (L) => {
-  if (L >= 4) { const B = H.lastBoot?.(); return (B?.essays || []).filter((e) => !e.masked && (H.coll("messay")[`m:e:${e.id}`]?.stage || 0) >= 4).length; }
+  if (L >= 5) { const B = H.lastBoot?.(); return (B?.essays || []).filter((e) => !e.masked && (H.coll("messay")[`m:e:${e.id}`]?.stage || 0) >= 4).length; }
   return T().pass?.[L] || 0;
 };
 export function trainNext() {
   if (!started()) return { href: "#/m/start", label: "第 0 步：先看清目标" };
   const L = trainLevel(), [, name] = LEVELS[L - 1];
-  return { href: L <= 3 ? `#/m/train/${L}?go=1` : "#/m/train/" + L, label: `L${L} ${name}` };
+  return { href: L <= 4 ? `#/m/train/${L}?go=1` : "#/m/train/" + L, label: `L${L} ${name}` };
+}
+// 真题顺序：日大优先 → 其余学校按年份新→旧；课题文没公开的不用
+const PIN = "mTrainPin";
+async function openEssays() {
+  const B = await H.boot();
+  const rank = (e) => (e.school === "nichidai" ? 0 : e.school === "tsukuba" ? 1 : 2);
+  return B.essays.filter((e) => !e.masked).sort((a, b) => rank(a) - rank(b) || b.year - a.year || a.id.localeCompare(b.id));
+}
+const srcMemo = new Map();
+async function src(eid) {
+  if (!srcMemo.has(eid)) srcMemo.set(eid, H.api(`/api/mishu/train-src/${eid}`).catch((e) => { srcMemo.delete(eid); throw e; }));
+  return srcMemo.get(eid);
+}
+// 某篇真题在某一级能出的题（按原文顺序）
+function unitsOf(L, S) {
+  if (S.unusable) return [];
+  const P = S.paras, sents = S.sents;
+  if (L === 1) return P.map((p, i) => ({ p, i })).filter(({ p }) => p.s[1] - p.s[0] + 1 >= 3 && p.s[1] - p.s[0] + 1 <= 12 && p.chars >= 80)
+    .map(({ p, i }) => ({ sub: i, a: p.s[0], b: p.s[1], limit: 60 }));
+  if (L === 2) {
+    const out = []; let cur = null;
+    P.forEach((p) => {
+      if (p.chars < 30) return; // 小标题
+      if (!cur) cur = { a: p.s[0], b: p.s[1], chars: 0 };
+      cur.b = p.s[1]; cur.chars += p.chars;
+      if (cur.chars >= 600) { out.push(cur); cur = null; }
+      else if (cur.chars > 1600) { out.push(cur); cur = null; }
+    });
+    return out.filter((c) => c.chars <= 2200).map((c) => ({ sub: `${c.a}-${c.b}`, a: c.a, b: c.b, limit: c.chars <= 1000 ? 150 : 200 }));
+  }
+  if (L === 3) {
+    if (S.chars > 9000) return [];
+    const ask = S.asks.find((x) => x.type === "summary");
+    return [{ sub: null, a: 0, b: sents.length - 1, limit: ask?.limit || (S.chars <= 4000 ? 400 : 600), ask, own: !!ask?.limit }];
+  }
+  if (L === 4) return S.asks.filter((x) => x.type === "explain").map((ask) => ({ sub: ask.label, a: 0, b: sents.length - 1, limit: ask.limit || 600, ask, own: !!ask.limit }));
+  return [];
+}
+// 返回 {e,S,…}；找不到时返回 {none, why}：why = done（都练过）/ nofit（这一级没有合适的材料）/ error（整理失败、本地服务没连上）
+async function pickMaterial(L, skip, onWait) {
+  const list = await openEssays(), pin = X.pref.get(PIN, "");
+  const order = pin ? [...list.filter((e) => e.id === pin), ...list.filter((e) => e.id !== pin)] : list;
+  let skipped = 0, done = 0, fit = 0, pinWhy = "";
+  for (const e of order) {
+    let S;
+    if (!srcMemo.has(e.id)) onWait?.(e);
+    try { S = await src(e.id); } catch (err) { return { none: true, why: "error", e, msg: err.message }; } // 不要把失败当成「练完了」
+    const U = unitsOf(L, S);
+    if (e.id === pin && !U.length) pinWhy = S.unusable ? "unusable" : "nofit";
+    for (const u of U) {
+      fit++;
+      if (tries()[tkey(L, e.id, u.sub)]) { done++; continue; }
+      if (skipped++ < skip) continue;
+      return { e, S, ...u, pinWhy };
+    }
+  }
+  return { none: true, why: fit && done === fit ? "done" : "nofit", pinWhy };
 }
 
 // ---------- 第 0 步：看清目标 ----------
@@ -54,7 +112,7 @@ export async function viewStart() {
         ${G.focus?.length ? `<div class="small"><b>采点者看什么（出题趣旨）</b><ul>${G.focus.map((f) => `<li>${esc(f.zh)}</li>`).join("")}</ul></div>` : ""}`
         : `<div class="muted small">这道题的解剖伴读还没生成，可以先看学校公开的问题和出题趣旨。</div>`}
       <div class="st-btns"><a class="link" href="#/m/essay/${EID}">打开这道真题（课题文・出题趣旨全文）→</a></div></div>
-    <div class="st"><b>③ 所以从小练起</b><div class="small">两校共同要的是：<b>读懂日语长篇论说文 → 按字数要約 → 用である体写自己的见解</b>。日大没有逻辑选择题；筑波令和 9 起有 1 题逻辑・分析题，但还没有官方样题。所以主线是下面这条读写阶梯，每一级都用真实原著或真题：</div>
+    <div class="st"><b>③ 所以从小练起</b><div class="small">两校共同要的是：<b>读懂日语长篇论说文 → 按字数要約 → 用である体写自己的见解</b>。日大没有逻辑选择题；筑波令和 9 起有 1 题逻辑・分析题，但还没有官方样题。所以主线是下面这条读写阶梯，每一级都用<b>各校公开的未修小论文真题</b>（日大优先，其余学校按年份）：</div>
       <ol class="m-ladder-mini">${LEVELS.map(([L, n, d]) => `<li><b>L${L} ${n}</b> <span class="muted small">${d}</span></li>`).join("")}</ol>
       <div class="muted small">升级标准（同一级 ${PASS} 次 ✓）是本站的练习设计，不是学校的标准；觉得太简单可以直接跳级。</div></div>
     <div class="st-btns"><button class="act big" data-go>看完了，从 L1 开始 →</button></div>`;
@@ -65,47 +123,19 @@ export async function viewStart() {
 export async function viewTrain(level) {
   if (level) return viewLevel(+String(level).split("?")[0], /[?&]go=1/.test(location.hash));
   const { app, esc } = X;
-  app.innerHTML = `<div class="toc-head">${H.back()}<h1>读写阶梯</h1><span class="muted small">主线：由小到大，材料只用原著和公开真题</span></div><div id="mtr"></div>`;
+  app.innerHTML = `<div class="toc-head">${H.back()}<h1>读写阶梯</h1><span class="muted small">主线：由小到大，材料全部是各校公开的未修小论文真题</span></div><div id="mtr"></div>`;
   try { await H.boot(); } catch { X.$("#mtr").innerHTML = H.needLocal(); return; }
   const cur = trainLevel();
   X.$("#mtr").innerHTML = `${started() ? "" : `<div class="st"><b>还没做第 0 步。</b> <a class="act" href="#/m/start">先看清目标 →</a></div>`}
     <div class="m-ladder">${LEVELS.map(([L, n, d]) => {
       const p = passOf(L), st = L < cur ? "done" : L === cur ? "cur" : "lock";
       return `<div class="m-rung ${st}"><div><b>L${L} ${n}</b>${st === "cur" ? ' <span class="tag on">当前</span>' : st === "done" ? ' <span class="tc-ok">✓</span>' : ""}<div class="muted small">${d}</div></div>
-        <div class="m-rung-r"><span class="small">${L <= 3 ? `✓ ${p}/${PASS}` : `完成 ${p} 篇`}</span><a class="act" href="#/m/train/${L}${st === "lock" ? "?jump=1" : ""}">${st === "lock" ? "跳到这一级" : "练这一级"}</a></div></div>`;
+        <div class="m-rung-r"><span class="small">${L <= 4 ? `✓ ${p}/${PASS}` : `完成 ${p} 篇`}</span><a class="act" href="#/m/train/${L}${st === "lock" ? "?jump=1" : ""}">${st === "lock" ? "跳到这一级" : "练这一级"}</a></div></div>`;
     }).join("")}</div>
     <div class="muted small">升级标准是本站的练习设计（同一级 ${PASS} 次 ✓），不是学校标准。点「跳到这一级」会把当前级别设成那一级。</div>`;
 }
 
 // ---------- 某一级 ----------
-async function pickMaterial(L, skip = 0) {
-  const B = await H.boot();
-  const book = B.books?.[0];
-  if (!book) return null;
-  const units = book.units.filter((u) => L === 1 ? true : L === 2 ? u.chars >= 900 && u.chars <= 2000 : u.chars > 2000 && u.chars <= 4600);
-  let skipped = 0;
-  for (const u of units) {
-    if (L === 1) {
-      if (book.units.indexOf(u) > 40) break; // 只在前面的节里找，避免一次扫完全书
-      const D = await H.api(`/api/mishu/read/${book.bid}/${u.uid}`);
-      let head = "";
-      const paras = D.unit.paras.map((p, i) => { if (p.k === "h") head = p.t; return { ...p, i, head }; })
-        .filter((p) => p.k === "p" && !/CASE/i.test(p.head) && p.s[1] - p.s[0] + 1 >= 3 && p.s[1] - p.s[0] + 1 <= 10); // CASE 是设问情境，没有「主张」，不拿来练 L1
-      for (const p of paras) {
-        if (tries()[tkey(1, book.bid, u.uid, p.i)]) continue;
-        if (skipped++ < skip) continue;
-        return { book, u, D, a: p.s[0], b: p.s[1], p: p.i, limit: 60 };
-      }
-    } else {
-      if (tries()[tkey(L, book.bid, u.uid)]) continue;
-      if (skipped++ < skip) continue;
-      const D = await H.api(`/api/mishu/read/${book.bid}/${u.uid}`);
-      return { book, u, D, a: 0, b: D.unit.sents.length - 1, limit: L === 2 ? 200 : u.chars <= 3000 ? 400 : 600 };
-    }
-  }
-  return null;
-}
-
 async function viewLevel(L, fromGo) {
   const { app, esc } = X;
   const [, name, desc] = LEVELS[L - 1] || [];
@@ -114,23 +144,31 @@ async function viewLevel(L, fromGo) {
   const box = X.$("#mtl");
   X.onLeave(() => stopSpeak());
   if (/[?&]jump=1/.test(location.hash) && L > trainLevel()) { T().level = L; X.save(); X.toast(`已跳到 L${L}`); } // 只有点「跳到这一级」才改级别；回低级练习不降级
-  if (L >= 4) return viewEssayLevel(box, L, fromGo);
+  if (L >= 5) return viewEssayLevel(box, L, fromGo);
   let skip = 0, M;
   const load = async () => {
     box.innerHTML = `<div class="muted">找材料中…</div>`;
-    try { M = await pickMaterial(L, skip); } catch { box.innerHTML = H.needLocal(); return; }
-    if (!M) { box.innerHTML = `<div class="empty">这一级的材料都练过了。可以去下一级，或在「教养」里精读。</div>`; return; }
+    try { M = await pickMaterial(L, skip, (e) => { box.innerHTML = `<div class="muted">第一次用「${esc(e.title)}」，正在整理课题文的段落和设问（约 20–40 秒，只做一次）…</div>`; }); } catch { box.innerHTML = H.needLocal(); return; }
+    if (M.none) {
+      const msg = M.why === "error" ? `整理「${esc(M.e.title)}」时出错（${esc(M.msg || "")}）。多半是本地服务刚好没连上或 AI 一时没回，<a class="link" href="javascript:location.reload()">点这里重试</a>。`
+        : M.why === "done" ? (skip ? "后面没有别的段落了。" : "这一级能用的真题段落你都练过了。可以去下一级，或在「真题」里做全套。")
+        : "这一级暂时找不到合适的材料。";
+      box.innerHTML = `<div class="empty">${msg}</div>${pinBar()}`; bindPin(); return;
+    }
+    if (M.pinWhy) X.toast(M.pinWhy === "unusable" ? "你固定的那篇不是长篇课题文（比如逻辑推理型的记述题），读写阶梯用不了，先换成别的题" : `你固定的那篇在 L${L} 没有合适的部分，先换成别的题`);
     draw();
   };
   const draw = () => {
-    const U = M.D.unit, S = U.sents.slice(M.a, M.b + 1), k = tkey(L, M.book.bid, M.u.uid, M.p);
+    const S = M.S.sents.slice(M.a, M.b + 1), k = tkey(L, M.e.id, M.sub);
     let claim = null;
-    box.innerHTML = `<div class="st"><div class="muted small">『${esc(M.book.title)}』${esc(U.chTitle)} / ${esc(U.title)} · ${S.length} 句 · ${cnt(S.map((x) => x.t).join(""))} 字 · 已过关 ${passOf(L)}/${PASS}</div>
-      <div class="st-btns"><button data-say>▶ 听原文</button><button data-stop>■</button>${M.D.script ? `<a class="link small" href="#/m/read/${M.book.bid}/${M.u.uid}">这一节有中文精读脚本 →</a>` : ""}<span class="sp"></span><button class="mini" data-skip>换一篇</button></div>
-      <div class="m-src" lang="ja">${S.map((x) => `<span class="m-s" data-i="${x.i}">${esc(x.t)}</span>`).join("")}</div></div>
+    const paraHtml = () => { let html = "", p = -1; for (const x of S) { if (x.p !== p) { if (p >= 0) html += "</p>"; html += "<p>"; p = x.p; } html += `<span class="m-s" data-i="${x.i}">${esc(x.t)}</span>`; } return html + "</p>"; };
+    box.innerHTML = `<div class="st"><div class="muted small"><a class="link" href="#/m/essay/${M.e.id}">${esc(M.e.title)}</a>${M.S.ocr ? " · OCR（可能有错字）" : ""} · ${S.length} 句 · ${cnt(S.map((x) => x.t).join(""))} 字 · 已过关 ${passOf(L)}/${PASS}</div>
+      ${M.ask ? `<div class="m-ask"><b>原题 ${esc(M.ask.label)}</b> <span lang="ja">${esc(M.ask.text)}</span>${M.own ? "" : `<div class="muted small">原题没写字数，这里按 ${M.limit} 字练（本站设定）。</div>`}</div>` : ""}
+      <div class="st-btns"><button data-say>▶ 听原文</button><button data-stop>■</button><span class="sp"></span><button class="mini" data-skip>换一段</button></div>
+      <div class="m-src${L >= 3 ? " long" : ""}" lang="ja">${paraHtml()}</div>${pinBar()}</div>
       <div class="st">${L === 1 ? `<div class="small"><b>① 点出这一段的「主张」那一句</b>（点句子选中）<span id="mtClaim" class="muted"></span></div>` : ""}
-      <div class="small"><b>${L === 1 ? "② " : ""}用日语写${L === 1 ? "这一段的要旨（1 句）" : "要約"}</b>，${M.limit} 字以内，である体</div>
-      <textarea class="st-in" id="mtIn" lang="ja" rows="${L === 1 ? 3 : L === 2 ? 6 : 10}"></textarea>
+      <div class="small"><b>${L === 1 ? "② " : ""}用日语写${L === 1 ? "这一段的要旨（1 句）" : L === 4 ? "原题的答案" : "要約"}</b>，${M.limit} 字以内，である体</div>
+      <textarea class="st-in" id="mtIn" lang="ja" rows="${L === 1 ? 3 : L === 2 ? 6 : 12}"></textarea>
       <div class="st-btns"><span class="m-cnt" id="mtN"></span><span class="sp"></span><button class="act" data-sub>提交批改</button></div><div class="slot"></div></div>`;
     const ta = X.$("#mtIn"), n = X.$("#mtN");
     const upd = () => { const c = cnt(ta.value); n.textContent = `${c} / ${M.limit} 字`; n.classList.toggle("over", c > M.limit); };
@@ -138,6 +176,7 @@ async function viewLevel(L, fromGo) {
     box.querySelector("[data-say]").onclick = async () => { for (const el of box.querySelectorAll(".m-src .m-s")) { el.classList.add("on"); await speak(el.textContent); el.classList.remove("on"); if (!el.isConnected) break; } };
     box.querySelector("[data-stop]").onclick = () => stopSpeak();
     box.querySelector("[data-skip]").onclick = () => { skip++; load(); };
+    bindPin();
     box.querySelectorAll(".m-src .m-s").forEach((el) => (el.onclick = () => {
       if (L !== 1) return speak(el.textContent);
       claim = +el.dataset.i;
@@ -149,7 +188,7 @@ async function viewLevel(L, fromGo) {
       if (L === 1 && claim == null) return X.toast("先点出主张那一句");
       e.target.disabled = true; e.target.textContent = "AI 对照原文批改中…";
       try {
-        const g = await H.api("/api/mishu/train-check", { level: L, bid: M.book.bid, uid: M.u.uid, a: M.a, b: M.b, claim, text: ta.value, limit: M.limit });
+        const g = await H.api("/api/mishu/train-check", { level: L, eid: M.e.id, a: M.a, b: M.b, claim, text: ta.value, limit: M.limit, ask: M.ask?.text || "" });
         tries()[k] = { text: ta.value, claim, verdict: g.verdict, fb: g.zh, at: Date.now() };
         const t = T(); t.pass ||= {};
         if (g.verdict === "good" && !g.over) t.pass[L] = (t.pass[L] || 0) + 1;
@@ -165,6 +204,14 @@ async function viewLevel(L, fromGo) {
         e.target.remove();
       } catch (err) { e.target.disabled = false; e.target.textContent = "提交批改"; X.toast(err.message, 3000); }
     };
+  };
+  // 指定一篇真题（默认：日大优先，其余按年份）
+  const pinBar = () => `<div class="m-pin small muted">材料：<select data-pin><option value="">自动（日大优先 → 其余学校按年份）</option></select></div>`;
+  const bindPin = async () => {
+    const sel = box.querySelector("[data-pin]"); if (!sel) return;
+    const list = await openEssays().catch(() => []), cur = X.pref.get(PIN, "");
+    sel.insertAdjacentHTML("beforeend", list.map((e) => `<option value="${e.id}" ${e.id === cur ? "selected" : ""}>${esc(e.title)}</option>`).join(""));
+    sel.onchange = () => { X.pref.set(PIN, sel.value); skip = 0; load(); };
   };
   load();
 }
@@ -184,9 +231,8 @@ async function viewEssayLevel(box, L, fromGo) {
   const { esc } = X;
   const B = await H.boot().catch(() => null);
   if (!B) { box.innerHTML = H.needLocal(); return; }
-  const open = B.essays.filter((e) => !e.masked).sort((a, b) => (a.school === "nichidai" ? -1 : 0) - (b.school === "nichidai" ? -1 : 0) || b.year - a.year);
-  box.innerHTML = `<div class="st">${L === 4 ? `<div class="small">用课题文公开的真题（日大・明治）练「要約 + 自己的见解」。进真题后按 ① 解剖 → ② 要約 → ③ 骨架・作答 → ④ 双 AI 批改 走一遍。筑波的课题文不公开，要自己按出典找原书，所以不放在这里。</div>`
-      : `<div class="small">全真：按考试时间一口气写完（日大 90 分）。进真题后直接在 ③ 作答（上方有计时），写完到 ④ 批改。</div>`}
+  const open = await openEssays();
+  box.innerHTML = `<div class="st"><div class="small">全真：选一道课题文公开的真题，按考试时间一口气写完全部设问（含自己的见解；日大 90 分）。进真题后按 ① 解剖 → ② 要約 → ③ 骨架・作答（有计时）→ ④ 双 AI 批改。课题文没公开的学校（筑波等）要按出典自己找原书，不放在这里。</div>
     <div class="muted small">完成 ${passOf(L)} 篇（走完 4 阶算 1 篇）</div></div>
     ${open.map((e) => { const st = H.coll("messay")[`m:e:${e.id}`]?.stage || 0; return `<a class="tc-row" href="#/m/essay/${e.id}${fromGo ? "?go=1" : ""}"><span>${esc(e.title)}${e.ocr ? '<span class="muted small"> · OCR</span>' : ""}${B.guides.includes(e.id) ? '<span class="muted small"> · 伴读就绪</span>' : ""}</span><span class="${st >= 4 ? "tc-ok" : ""}">${st >= 4 ? "✓ 完成" : st ? `到第 ${st + 1} 阶` : "未做"}</span></a>`; }).join("")}`;
 }

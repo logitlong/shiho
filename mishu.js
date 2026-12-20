@@ -11,14 +11,14 @@
 //   mprep["m:chk:<id>"] / ["m:due:<school>"] / ["m:sch:<id>"]                      死线清单・出愿截止日・关注的学校
 //   mrev["m:r:<kind>:<id>"]   = {kind, ref, due, iv, n, ...}                          复习（logic / read / card / rw）
 // 学习时长统一记进 S.days[今天]（热力图・学习地图都看这个）。
-import { ENV, apiUrl, localProbe } from "./store.js?v=091ff091e1";
-import { stopSpeak } from "./speak.js?v=091ff091e1";
-import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=091ff091e1";
-import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=091ff091e1";
-import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=091ff091e1";
-import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=091ff091e1";
-import { initMishuIv, viewIv } from "./mishuiv.js?v=091ff091e1";
-import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS } from "./mishutrain.js?v=091ff091e1";
+import { ENV, apiUrl, localProbe } from "./store.js?v=d1e445f64f";
+import { stopSpeak } from "./speak.js?v=d1e445f64f";
+import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=d1e445f64f";
+import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=d1e445f64f";
+import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=d1e445f64f";
+import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=d1e445f64f";
+import { initMishuIv, viewIv } from "./mishuiv.js?v=d1e445f64f";
+import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS } from "./mishutrain.js?v=d1e445f64f";
 
 let X;
 const CAP_N = 15, CAP_MS = 15 * 60e3;
@@ -124,7 +124,7 @@ export async function viewMishu(sub, a, b) {
   if (sub === "logic") return viewLogic(a, b);
   if (sub === "essay") return viewEssay(a, b);
   if (sub === "read") return viewRead(a, b);
-  if (sub === "prep") return viewPrep(a);
+  if (sub === "prep") return viewPrep(a, b);
   if (sub === "iv") return viewIv(a, b);
   if (sub === "review") return viewMReview();
   if (sub === "go") return goNext();
@@ -182,8 +182,8 @@ async function viewConsole() {
       <div class="st-btns"><a class="act big" href="#/m/go">${!started() ? "▶ 从第 0 步开始" : allDone ? "今天的份量做完了 · 再来一题" : "▶ 开始今天"}</a><a class="link" href="#/m/train">读写阶梯全貌</a>${P.rv.all ? `<a class="link" href="#/m/review">复习（${P.rv.all} 条到期）</a>` : ""}</div>
     </section>
     <section class="card">
-      <h3>书类・面接死线 <a class="link small" href="#/m/prep">全部清单 →</a></h3>
-      <div class="muted small">日大面接 150 分、志望理由书本来就要写，所以和读写一起推进。书类工坊・口述练习是下一阶段。</div>
+      <h3>书类・面接 <a class="link small" href="#/m/prep/doc">我的书类 →</a> <a class="link small" href="#/m/iv">面接练习 →</a> <a class="link small" href="#/m/prep/chk">死线清单 →</a></h3>
+      <div class="muted small">日大面接 150 分（小论文当天下午），面试官会照着你的志望理由書问，所以书类和面接要和读写一起推进：先在「书类」写好，再到「面接」练。</div>
       ${soon.length ? `<ul class="m-dl">${soon.map((x) => `<li class="${x.days == null ? "" : x.days < 0 ? "late" : x.days <= 14 ? "warn" : ""}"><span class="tag">${esc(x.school)}</span>${esc(x.title)}<span class="sp"></span>${x.days == null ? `<span class="muted small">先填出愿截止日</span>` : x.days < 0 ? `已过 ${-x.days} 天` : `还剩 ${x.days} 天（${x.date}）`}</li>`).join("")}</ul>` : dl.length ? `<div class="ok">清单都完成了 ✓</div>` : ""}
     </section>
     <section class="card">

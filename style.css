@@ -1533,3 +1533,27 @@ a.cs-gt:hover { color: var(--accent); }
   .top .qbox:focus-within input { flex: 1; width: auto; }
 }
 @media (min-width: 641px) and (max-width: 1080px) { .top .local-btn span { display: none; } .top .main-nav, .track-m .top .mishu-nav { gap: 18px; } }
+.m-src p { margin: 0 0 .6em; text-indent: 1em; }
+.m-src.long { max-height: 60vh; overflow: auto; padding-right: 8px; }
+.m-ask { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); font-size: 14px; }
+.m-pin { margin-top: 8px; } .m-pin select { max-width: 100%; }
+.m-docmeta { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+.m-docmeta input[data-k="title"] { flex: 1 1 220px; } .m-docmeta input[type=number] { width: 80px; }
+.m-doctext { font: 15.5px/1.9 var(--serif-ja); }
+.m-oldv { font-size: 14px; line-height: 1.8; padding: 6px 0; }
+.m-file { cursor: pointer; }
+.m-sch > summary { cursor: pointer; list-style: none; padding: 2px 0; }
+.m-sch > summary::-webkit-details-marker { display: none; }
+.m-sch > summary::before { content: "▸ "; color: var(--muted, #888); }
+.m-sch[open] > summary::before { content: "▾ "; }
+.m-sch[open] > summary { margin-bottom: 8px; }
+/* 真题原文：按人读的习惯排版 */
+.m-pretty { font-size: 15.5px; line-height: 1.95; max-width: 46em; }
+.m-pretty p { margin: 0 0 .6em; text-indent: 1em; }
+.m-pretty .m-ph, .m-src .m-ph { margin: 1em 0 .4em; font-size: 15px; font-weight: 700; text-indent: 0; }
+.m-asks .m-ask { margin: 6px 0; }
+/* 扫描书：图表 = 原书扫描页 */
+.m-fig { margin: 12px 0; text-align: center; }
+.m-fig .m-pg, .m-pages .m-pg { max-width: 100%; width: 560px; border: 1px solid var(--line, #ddd); border-radius: 6px; background: #fff; }
+.m-fig figcaption { font-size: 12px; color: var(--muted, #888); margin-top: 4px; }
+.m-pages { display: flex; flex-direction: column; align-items: center; gap: 10px; }

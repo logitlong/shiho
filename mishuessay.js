@@ -4,8 +4,8 @@
 //   ③ 4 格骨架 + CBT 字数计 / 手写拍照上传（/api/mishu/essay-answer）
 //   ④ GRADERS 并行 6 维批改（Claude Opus 5.5 high + Gemini Neon high），自动抽 ≤3 条表达改写卡进 mrev
 // 真题伴读每周 1–2 道（服务端也有上限），不批量生成。
-import { speak, stopSpeak } from "./speak.js?v=091ff091e1";
-import { linkLaws } from "./laws.js?v=091ff091e1";
+import { speak, stopSpeak } from "./speak.js?v=d1e445f64f";
+import { linkLaws } from "./laws.js?v=d1e445f64f";
 
 let X, H;
 export function initMishuEssay(ctx, h) { X = ctx; H = h; }
@@ -29,13 +29,43 @@ export async function viewEssay(eid) {
   let B; try { B = await H.boot(true); } catch { box.innerHTML = H.needLocal("小论文真题"); return; }
   const by = {};
   for (const e of B.essays) (by[e.school] ||= []).push(e);
-  box.innerHTML = Object.entries(by).map(([s, xs]) => `<section class="card"><h3>${esc(xs[0].schoolName)}<span class="muted small"> ${xs.length} 题 · 课题文公开 ${xs.filter((x) => !x.masked).length} · 有趣旨 ${xs.filter((x) => x.hasKey).length}</span></h3>
+  const all = B.essays.length, open = B.essays.filter((x) => !x.masked).length;
+  // 只有日大・筑波默认展开；其他各校折叠（读写阶梯从全部「课题文公开」的题里取材）
+  box.innerHTML = `<div class="muted small" style="margin:0 0 10px">共 ${Object.keys(by).length} 校 ${all} 题，课题文公开 ${open} 题（读写阶梯从这些里取材）；遮蔽的题只有设问＋出典，可练构思和出题趣旨</div>` +
+    Object.entries(by).map(([s, xs]) => `<details class="card m-sch" ${/^(nichidai|tsukuba)$/.test(s) ? "open" : ""}><summary><b>${esc(xs[0].schoolName)}</b><span class="muted small"> ${xs.length} 题 · 课题文公开 ${xs.filter((x) => !x.masked).length} · 有趣旨 ${xs.filter((x) => x.hasKey).length}</span></summary>
     ${xs.sort((a, b) => b.year - a.year || String(a.round).localeCompare(String(b.round))).map((e) => {
       const r = peek(e.id), g = B.guides.includes(e.id);
       return `<a class="tc-row" href="#/m/essay/${e.id}"><span>${esc(e.title)}<span class="muted small">${e.masked ? " · 课题文非公开" : ""}${e.hasKey ? " · 有趣旨" : ""}${e.ocr ? " · OCR" : ""}</span></span>
         <span class="${r?.stage >= 4 ? "tc-ok" : g ? "" : "muted"}">${r?.stage >= 4 ? "✓ 4 阶走完" : g ? `伴读就绪${r?.stage ? ` · 到第 ${Math.min(r.stage + 1, 4)} 阶` : ""}` : "未生成伴读"}</span></a>`;
-    }).join("")}</section>`).join("") +
+    }).join("")}</details>`).join("") +
     `<details class="card m-rep"><summary>抓取记录（缺失・遮蔽如实列出）</summary><ul>${(B.essayLog || []).map((l) => `<li>${esc(typeof l === "string" ? l : l.msg || JSON.stringify(l))}</li>`).join("")}</ul></details>`;
+}
+
+// ---------- 题目排版：PDF 抽出来的文字每行都断开，按人读的习惯重排 ----------
+// 规则（纯程序，不改字）：上一行没以句末符号结尾、这一行也不是编号/标题开头 → 接到上一行；短而没有句末符号的行当小标题
+const END = /[。」』）)？！?!：:]$/;
+const START = /^([（(]?[0-9０-９一二三四五六七八九十]+[)）.．、]|[①-⑳]|問|設問|【|［|\[|・|※|注[0-9０-９（(]|出典|〔|─|―|●|◆|■)/;
+function reflow(text) {
+  const L = String(text || "").replace(/\f/g, "\n").split("\n").map((x) => x.replace(/\s+$/, "").replace(/^[\s　]+/, "")).filter(Boolean);
+  const out = [];
+  for (const l of L) {
+    const p = out[out.length - 1];
+    if (p && !END.test(p) && !START.test(l) && [...p].length >= 18) out[out.length - 1] = p + l;
+    else out.push(l);
+  }
+  return out;
+}
+function prettyHtml(text) {
+  return reflow(text).map((l) => (!END.test(l) && [...l].length < 24 ? `<h4 class="m-ph">${X.esc(l)}</h4>` : `<p>${X.esc(l)}</p>`)).join("");
+}
+// 课题文公开的题：用读写阶梯同一份整理结果（AI 只标哪几行是课题文/设问，段落由程序切），封面注意事项去掉
+function structuredHtml(S) {
+  const paras = S.paras.map((p) => {
+    const t = S.sents.slice(p.s[0], p.s[1] + 1).map((x) => x.t).join("");
+    return p.k === "h" || (p.chars < 24 && !END.test(t)) ? `<h4 class="m-ph">${X.esc(t)}</h4>` : `<p>${X.esc(t)}</p>`;
+  }).join("");
+  const asks = (S.asks || []).map((a) => `<div class="m-ask"><b>${X.esc(a.label)}</b>${a.limit ? `<span class="tag">${a.limit} 字以内</span>` : ""}<div lang="ja">${X.esc(a.text)}</div></div>`).join("");
+  return `${asks ? `<div class="m-asks"><div class="muted small">设问</div>${asks}</div>` : ""}<div class="muted small" style="margin-top:12px">课题文（${S.chars} 字）</div><div class="m-src long" lang="ja">${paras}</div>`;
 }
 
 async function viewOne(eid, fromGo) {
@@ -67,11 +97,14 @@ async function viewOne(eid, fromGo) {
   const bindQ = (body) => body.querySelectorAll(".m-quote").forEach((el) => (el.onclick = () => speak(el.textContent.replace(/^(趣旨 )?\d+(–\d+)?/, ""))));
 
   function stageGuide(body) {
-    const raw = `<details class="card"><summary>问题册子原文（公开部分）</summary><div class="m-raw" lang="ja">${esc(E.text).replace(/\n/g, "<br>")}</div><div class="small"><a class="link" href="${esc(E.url)}" target="_blank" rel="noopener">学校公开的 PDF</a></div></details>
-      ${E.key ? `<details class="card"><summary>出题趣旨・采点基准（学校公开）</summary><div class="m-raw" lang="ja">${esc(E.key).replace(/\n/g, "<br>")}</div>${E.keyUrl ? `<div class="small"><a class="link" href="${esc(E.keyUrl)}" target="_blank" rel="noopener">PDF</a></div>` : ""}</details>` : ""}`;
+    const raw = `<details class="card" ${G ? "" : "open"}><summary>题目原文${E.masked ? "（学校只公开了设问和出典，课题文没公开）" : ""}</summary><div class="m-pretty" id="mePretty" data-eid="${esc(eid)}" lang="ja">${prettyHtml(E.text)}</div>
+        <div class="small"><a class="link" href="${esc(E.url)}" target="_blank" rel="noopener">学校公开的 PDF</a>${E.ocr ? " · 扫描件 OCR，可能有错字" : ""}</div></details>
+      ${E.key ? `<details class="card"><summary>出题趣旨・采点基准（学校公开）</summary><div class="m-pretty" lang="ja">${prettyHtml(E.key)}</div>${E.keyUrl ? `<div class="small"><a class="link" href="${esc(E.keyUrl)}" target="_blank" rel="noopener">PDF</a></div>` : ""}</details>` : ""}`;
+    const upgrade = () => { if (E.masked) return; H.api(`/api/mishu/train-src/${eid}`).then((S) => { const el = X.$("#mePretty"); if (!location.hash.includes(`/m/essay/${eid}`) || el?.dataset.eid !== eid) return; if (el && S && !S.unusable && S.paras?.length) el.innerHTML = structuredHtml(S) + `<details style="margin-top:10px"><summary class="small muted">问题册子全文（注意事项・出典・省略标记等，原样）</summary>${prettyHtml(E.text)}</details>`; }).catch(() => {}); };
+    setTimeout(upgrade, 0);
     if (!G) {
-      body.innerHTML = `<div class="st"><b>这道题还没有解剖伴读。</b><div class="muted small">生成约 5–15 分钟（Opus 5.5 high 生成 + Gemini Neon high 逐项复核）。每周 1–2 道。</div>
-        <div class="st-btns"><button class="act" data-gen>生成伴读</button><label class="small"><input type="checkbox" id="meForce"> 本周已满也仍然生成</label></div><div class="slot"></div></div>${raw}`;
+      body.innerHTML = `${raw}<div class="st"><b>这道题还没有解剖伴读。</b><div class="muted small">生成约 5–15 分钟（Opus 5.5 high 生成 + Gemini Neon high 逐项复核）。每周 1–2 道。</div>
+        <div class="st-btns"><button class="act" data-gen>生成伴读</button><label class="small"><input type="checkbox" id="meForce"> 本周已满也仍然生成</label></div><div class="slot"></div></div>`;
       body.querySelector("[data-gen]").onclick = async (e) => {
         e.target.disabled = true; e.target.textContent = "生成中…（可以离开页面）";
         try {

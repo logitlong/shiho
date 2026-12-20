@@ -1,8 +1,8 @@
 // 未修・教养：书架 + 微单元 3 步（① 中文懂思辨 → ② 原著关键段 Edge TTS 听读 → ③ 正反论点素材卡）。
 // 脚本由 tools/mishu-read-gen.mjs 生成（原文按句号由程序从原著取，Gemini 交叉核对）；只超前 3 节滚动续杯（服务端每天最多自动 3 节），
 // 「⚡ 立即生成」插队。素材卡存 data/mishu/sync/cards/（随 git 同步）并进 mrev。
-import { linkLaws } from "./laws.js?v=091ff091e1";
-import { speak, stopSpeak } from "./speak.js?v=091ff091e1";
+import { linkLaws } from "./laws.js?v=d1e445f64f";
+import { speak, stopSpeak } from "./speak.js?v=d1e445f64f";
 
 let X, H;
 export function initMishuRead(ctx, h) { X = ctx; H = h; }
@@ -66,12 +66,16 @@ async function viewUnit(bid, uid, fromGo) {
   const sent = (i) => U.sents[i]?.t || "";
   const qHtml = (quotes = []) => quotes.map((q) => `<div class="ja-ref m-quote" lang="ja" title="点一下朗读"><span class="m-sn">${q.i[0] === q.i[1] ? q.i[0] : `${q.i[0]}–${q.i[1]}`}</span>${esc(q.ja)}</div>`).join("");
   const warn = (it) => it?.check ? `<div class="m-check">⚠ 核对未通过：${esc(it.check)}</div>` : "";
-  const rawText = () => U.paras.map((p) => p.k === "h" ? `<h4>${esc(p.t)}</h4>` : `<p lang="ja">${U.sents.slice(p.s[0], p.s[1] + 1).map((s) => `<span class="m-s" data-i="${s.i}">${esc(s.t)}</span>`).join("")}</p>`).join("");
+  // 扫描版的书：图表处显示原书那一页的扫描图（文字识别读不了图），另可展开整节的原书页面
+  const pageImg = (pg) => `<img class="m-pg" loading="lazy" src="${H.url(`/api/mishu/book-page/${bid}/${pg}`)}" alt="原书第 ${pg} 页（PDF）">`;
+  const figHtml = (pg) => `<figure class="m-fig">${pageImg(pg)}<figcaption>原书这一页有图表（PDF 第 ${pg} 页的扫描图；图里的文字没有转成文字）</figcaption></figure>`;
+  const pagesHtml = () => U.pages ? `<details class="card"><summary>看原书页面（PDF 第 ${U.pages[0]}–${U.pages[1]} 页，排版・图表和原书一样）</summary><div class="m-pages">${Array.from({ length: U.pages[1] - U.pages[0] + 1 }, (_, i) => pageImg(U.pages[0] + i)).join("")}</div></details>` : "";
+  const rawText = () => U.paras.map((p) => p.k === "fig" ? figHtml(p.pg) : p.k === "h" ? `<h4>${esc(p.t)}</h4>` : `<p lang="ja">${U.sents.slice(p.s[0], p.s[1] + 1).map((s) => `<span class="m-s" data-i="${s.i}">${esc(s.t)}</span>`).join("")}</p>`).join("");
   if (!sc) {
     const st = D.status;
     box.innerHTML = `<div class="st"><b>这一节的学习脚本还没生成</b>（${st === "running" ? "正在生成…" : st === "queued" ? `排队中，前面还有 ${D.ahead} 个` : st === "error" ? `上次失败：${esc(D.error || "")}` : "没在队列里"}）
       <div class="st-btns">${st === "running" || st === "queued" ? "" : `<button class="act" data-gen>⚡ 立即生成</button>`}<a class="link" href="#/m/read">回书架</a></div>
-      <div class="muted small">等的时候可以先读原文（点句子朗读）。</div></div><details class="card" open><summary>原文</summary><div class="m-raw">${rawText()}</div></details>`;
+      <div class="muted small">等的时候可以先读原文（点句子朗读）。</div></div><details class="card" open><summary>原文</summary><div class="m-raw">${rawText()}</div></details>${pagesHtml()}`;
     box.querySelector("[data-gen]")?.addEventListener("click", async (e) => {
       e.target.disabled = true;
       try { await H.api("/api/mishu/read-gen", { bid, uid }); X.toast("已插队"); viewUnit(bid, uid, fromGo); } catch (err) { X.toast(err.message, 3000); e.target.disabled = false; }
@@ -143,7 +147,7 @@ async function viewUnit(bid, uid, fromGo) {
       <div class="st-btns"><button class="act" data-all>▶ 全部连读</button><button data-stop>■ 停</button></div>` +
       sc.read.map((r, i) => `<div class="st m-readp">${warn(r)}<div class="ja-ref m-big" lang="ja" data-rd="${i}">${esc(r.quotes.map((q) => q.ja).join(""))}</div>
         <details><summary class="small">中文译文・为什么是核心</summary><div>${esc(r.zh)}</div><div class="muted small">${esc(r.why)}</div></details></div>`).join("") +
-      `<details class="card"><summary>整节原文</summary><div class="m-raw">${rawText()}</div></details>
+      `<details class="card"><summary>整节原文</summary><div class="m-raw">${rawText()}</div></details>${pagesHtml()}
       <div class="st-btns"><button class="act" data-tab-go>下一步：论点卡 →</button></div>`;
     body.querySelectorAll("[data-rd]").forEach((el) => (el.onclick = () => { H.tick(); speak(el.textContent); }));
     body.querySelectorAll(".m-s").forEach((s) => (s.onclick = () => speak(s.textContent)));
