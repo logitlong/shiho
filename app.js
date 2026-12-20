@@ -1,14 +1,14 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=e338ac0488";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=e338ac0488";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=9b13008f6e";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=9b13008f6e";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=e338ac0488";
-import { viewExam } from "./exam.js?v=e338ac0488";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=e338ac0488";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=e338ac0488";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=e338ac0488";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=e338ac0488";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=e338ac0488";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=e338ac0488";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=9b13008f6e";
+import { viewExam } from "./exam.js?v=9b13008f6e";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=9b13008f6e";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=9b13008f6e";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=9b13008f6e";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=9b13008f6e";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=9b13008f6e";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewCases, viewGuide, viewLaws, viewFav } from "./pages.js?v=9b13008f6e";
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -342,22 +342,24 @@ function viewSubject(id) {
   const RL = RANK?.lectures || {};
   const shown = s.lectures.filter((l) => passes(RL[l.id], tocSel, tocMode));
   const left = shown.filter((l) => !S.lectures[l.id]?.done).reduce((a, l) => a + l.dur, 0);
-  app.innerHTML = `
+  app.innerHTML = `<div class="toc-page">
     <div class="toc-head"><a class="link" href="#/">← 科目</a><h1>${s.title}</h1>
       <span class="muted small">学完 ${st.done} / ${st.total}　·　剩 ${hrs(st.left)} 小时　·　有字幕 ${s.lectures.filter((l) => has("subs", l.id)).length}</span>
       <a class="act" href="#/sys/${s.id}" style="margin-left:auto">体系图 →</a><a class="act" href="#/rank/${s.id}">重点 →</a></div>
-    ${RANK ? filterBar(tocSel, tocMode) + (tocSel.length ? `<div class="muted small" style="margin:4px 0 10px">符合的 ${shown.length} 講，没学完的还剩 ${hrs(left)} 小时。标记的意思：司 / 予 / 筑 = 这一讲的论点在司法試験 / 予備試験 / 筑波出过几次；A+・A・B+・B・C = 讲师讲课时说的ランク；加 = 加藤ゼミ的频出论点。</div>` : "") : ""}
+    ${RANK ? filterBar(tocSel, tocMode) : ""}
+    <div class="toc-legend muted small">${tocSel.length ? `符合的 ${shown.length} 講，没学完的还剩 ${hrs(left)} 小时。` : ""}<span class="ls done">✓</span> 学完　<span class="ls part">40%</span> 看到哪里${RANK ? `　·　司 / 予 / 筑 = 司法試験 / 予備試験 / 筑波出过几次　A+〜C = 讲师说的ランク　加 = 加藤ゼミ频出` : ""}　·　字记图卡 亮 = 已有字幕 / 笔记 / 导图 / 论证卡</div>
     <ul class="toc">
       ${shown.map((l) => {
         const r = S.lectures[l.id];
-        const st = r?.done ? `<span class="st done">●</span>` : r?.pos > 5 ? `<span class="st part" title="看到 ${fmt(r.pos)}">◐</span>` : `<span class="st">○</span>`;
-        const h = (k, c) => (has(k, l.id) ? `<b>${c}</b>` : c);
+        const st = r?.done ? `<span class="ls done" title="学完了">✓</span>` : r?.pos > 5 ? `<span class="ls part" title="看到 ${fmt(r.pos)}">${Math.min(99, Math.max(1, Math.round((r.pos / l.dur) * 100)))}%</span>` : `<span class="ls"></span>`;
+        const NM = { subs: "字幕", notes: "笔记", maps: "导图", cards: "论证卡" };
+        const h = (k, c) => (has(k, l.id) ? `<b title="有${NM[k]}">${c}</b>` : `<span title="还没有${NM[k]}">${c}</span>`);
         return `<li><a href="#/l/${l.id}">${st}<span class="n">第${l.n}講</span><span class="tt">${esc(l.title)}</span>
           <span class="rks">${lecBadges(RL[l.id])}</span>
           <span class="len">${Math.round(l.dur / 60)}分</span>
           <span class="has">${has("study", l.id) ? `<b class="ai-tag" title="有 AI 学习版">AI</b>` : ""}${h("subs", "字")}${h("notes", "记")}${h("maps", "图")}${h("cards", "卡")}</span></a></li>`;
       }).join("")}
-    </ul>`;
+    </ul></div>`;
   const bar = app.querySelector(".rk-bar");
   if (bar) bar.onclick = (ev) => { const r = clickBar(ev, tocSel, tocMode); if (r) { [tocSel, tocMode] = r; const y = scrollY; viewSubject(id); scrollTo(0, y); } };
 }
