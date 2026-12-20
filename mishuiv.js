@@ -5,7 +5,7 @@
 //   #/m/iv/bank|docs|words|history   题库（每题带官方出处）・我的书类・错词表・记录（「この」每分钟曲线）
 // 数据：个人内容（转写・记录・错词表・书类）全在服务器 data/mishu/local/（不进 git）；前端只在 mprep["m:iv:stat"] 记一个小摘要。
 // 红线：种子题只来自 schools.json 官方原文（服务器逐字核对出处）；示范回答只用自己书类里的事实，没有就占位；不自创假想事案。
-import { stopSpeak } from "./speak.js?v=d1e445f64f";
+import { stopSpeak } from "./speak.js?v=51173bffcb";
 
 let X, H;
 export function initMishuIv(ctx, h) { X = ctx; H = h; }

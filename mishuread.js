@@ -1,8 +1,8 @@
 // 未修・教养：书架 + 微单元 3 步（① 中文懂思辨 → ② 原著关键段 Edge TTS 听读 → ③ 正反论点素材卡）。
 // 脚本由 tools/mishu-read-gen.mjs 生成（原文按句号由程序从原著取，Gemini 交叉核对）；只超前 3 节滚动续杯（服务端每天最多自动 3 节），
 // 「⚡ 立即生成」插队。素材卡存 data/mishu/sync/cards/（随 git 同步）并进 mrev。
-import { linkLaws } from "./laws.js?v=d1e445f64f";
-import { speak, stopSpeak } from "./speak.js?v=d1e445f64f";
+import { linkLaws } from "./laws.js?v=51173bffcb";
+import { speak, stopSpeak } from "./speak.js?v=51173bffcb";
 
 let X, H;
 export function initMishuRead(ctx, h) { X = ctx; H = h; }
@@ -26,56 +26,130 @@ export function readAhead(B) {
 }
 const jobState = (j, k) => !j ? null : j.running?.id === k ? "running" : j.queue?.includes(k) ? "queued" : j.recent?.[k]?.status === "error" ? "error" : null;
 
+// 书的分类（书架上的筛选）：小论文对策书 / 法哲学・教养
+const CATS = [["all", "全部"], ["essay", "小论文对策书"], ["phil", "法哲学・教养"]];
+const catOf = (b) => b.cat || (b.format === "scan" ? "essay" : "phil");
+const doneOf = (b) => b.units.filter((u) => peek(b.bid, u.uid)?.done).length;
+const bar = (n, all) => `<span class="m-bar"><i style="width:${all ? Math.round((n / all) * 100) : 0}%"></i></span>`;
+
 export async function viewRead(bid, uid) {
   if (bid && uid) return viewUnit(bid, uid.split("?")[0], /[?&]go=1/.test(location.hash));
+  if (bid) return viewBook(bid.split("?")[0]);
   const { app, esc } = X;
-  app.innerHTML = `<div class="toc-head">${H.back()}<h1>教养</h1><span class="muted small">原著为准：中文先懂思辨 → 听读原著关键段 → 沉淀正反论点卡。脚本只比进度超前 3 节生成</span></div><div id="mrd"><div class="muted">载入中…</div></div>`;
+  app.innerHTML = `<div class="toc-head">${H.back()}<h1>教养</h1><span class="muted small">书架 → 一本书 → 一节。每节：中文先懂思辨 → 听读原著关键段 → 论点卡</span></div><div id="mrd"><div class="muted">载入中…</div></div>`;
   const box = X.$("#mrd");
   let B; try { B = await H.boot(true); } catch { box.innerHTML = H.needLocal("教养书架"); return; }
   readAhead(B);
+  if (!B.books?.length) { box.innerHTML = `<div class="empty">书架是空的。</div>`; return; }
+  const draw = () => {
+    const cat = X.pref.get("mReadCat", "all");
+    const L = B.books.filter((b) => cat === "all" || catOf(b) === cat);
+    box.innerHTML = `<div class="m-filter">${CATS.map(([k, n]) => `<button data-cat="${k}" class="${k === cat ? "on" : ""}">${n}<span class="muted"> ${k === "all" ? B.books.length : B.books.filter((b) => catOf(b) === k).length}</span></button>`).join("")}</div>
+      ${CATS.filter(([k]) => k !== "all" && (cat === "all" || cat === k)).map(([k, n]) => {
+        const bs = L.filter((b) => catOf(b) === k); if (!bs.length) return "";
+        return `<div class="m-shelf-h">${n}</div><div class="m-shelf">${bs.map((b) => {
+          const d = doneOf(b), next = b.units.find((u) => !peek(b.bid, u.uid)?.done);
+          return `<a class="m-bookc" href="#/m/read/${b.bid}">
+            <div class="m-bookc-t">${esc(b.title)}</div>
+            <div class="m-bookc-a">${esc((b.authors || []).join("・"))}${b.publisher ? ` · ${esc(b.publisher)}` : ""}</div>
+            <div class="m-bookc-m">${b.chapters.length} 章 · ${b.units.length} 节${b.vertical ? " · 竖排" : ""}${b.format === "scan" ? " · 扫描版" : ""}</div>
+            <div class="m-bookc-p">${bar(d, b.units.length)}<span>${d}/${b.units.length}</span></div>
+            ${next ? `<div class="m-bookc-n">接着读：${esc(next.title)}</div>` : `<div class="m-bookc-n">全部读完 ✓</div>`}</a>`;
+        }).join("")}</div>`;
+      }).join("")}
+      <div class="muted small" style="margin-top:14px">生成队列：${B.readJobs?.running ? `正在生成 ${B.readJobs.running.id}` : "空闲"} · 今天自动续杯 ${B.readJobs?.auto?.n || 0}/${B.readJobs?.auto?.cap || 3} 节（只比进度超前 3 节）</div>`;
+    box.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => { X.pref.set("mReadCat", b.dataset.cat); draw(); }));
+  };
+  draw();
+}
+
+// 一本书：章（可折叠）→ 节；筛选：全部 / 没读完 / 读完 / 脚本就绪
+const UF = [["all", "全部"], ["todo", "没读完"], ["done", "读完"], ["ready", "脚本就绪"]];
+async function viewBook(bid) {
+  const { app, esc } = X;
+  app.innerHTML = `<div class="toc-head"><a class="link" href="#/m/read">← 书架</a><h1 id="mbT">…</h1></div><div id="mbk"><div class="muted">载入中…</div></div>`;
+  const box = X.$("#mbk");
+  let B; try { B = await H.boot(true); } catch { box.innerHTML = H.needLocal("教养书架"); return; }
+  const b = B.books.find((x) => x.bid === bid);
+  if (!b) { box.innerHTML = `<div class="empty">没有这本书。</div>`; return; }
+  X.$("#mbT").textContent = b.title;
   const J = B.readJobs;
-  if (!B.books?.length) { box.innerHTML = `<div class="empty">书架是空的。先运行 <code>python3 tools/mishu-import-book.py</code> 导入本机的原书。</div>`; return; }
-  box.innerHTML = B.books.map((b) => {
-    const done = b.units.filter((u) => peek(b.bid, u.uid)?.done).length;
-    return `<section class="card m-book"><h3>《${esc(b.title)}》<span class="muted small"> ${esc((b.authors || []).join("・"))} · ${esc(b.publisher || "")} · ${done}/${b.units.length} 节读完 · 脚本 ${(B.scripts?.[b.bid] || []).length} 节</span></h3>
-      ${b.chapters.map((c) => `<details ${b.units.some((u) => u.ch === c.ch && !peek(b.bid, u.uid)?.done) && b.units.filter((u) => u.ch < c.ch).every((u) => peek(b.bid, u.uid)?.done) ? "open" : ""}><summary>${esc(c.n)} ${esc(c.title)}</summary>
-        ${b.units.filter((u) => u.ch === c.ch).map((u) => {
-          const k = `${b.bid}/${u.uid}`, r = peek(b.bid, u.uid), js = jobState(J, k), ok = has(B, b.bid, u.uid);
-          const st = r?.done ? `<span class="tc-ok">✓ ${r.done}</span>` : ok ? `<span>脚本就绪</span>` : js === "running" ? `<span class="tc-warn">生成中…</span>` : js === "queued" ? `<span class="muted">排队中</span>`
-            : `<button class="mini" data-gen="${k}">⚡ 立即生成</button>${js === "error" ? `<span class="tc-warn small">上次失败</span>` : ""}`;
-          return `<div class="tc-row"><a href="#/m/read/${b.bid}/${u.uid}">${esc(u.part ? u.part.replace(/^[ⅠⅡⅢⅣⅤⅥ]+\s*/, "") + " / " : "")}${esc(u.title)}<span class="muted small"> · ${u.chars} 字 · 约 ${u.min} 分${u.kind === "column" ? " · 专栏" : ""}</span></a>${st}</div>`;
-        }).join("")}</details>`).join("")}
-      ${b.note ? `<div class="muted small">${esc(b.note)}</div>` : ""}</section>`;
-  }).join("") + `<div class="muted small">生成队列：${J.running ? `正在生成 ${J.running.id}` : "空闲"}${J.queue?.length ? ` · 排队 ${J.queue.join("、")}` : ""} · 今天自动续杯 ${J.auto?.n || 0}/${J.auto?.cap || 3} 节</div>`;
-  box.querySelectorAll("[data-gen]").forEach((b) => (b.onclick = async () => {
-    const [bid2, uid2] = b.dataset.gen.split("/");
-    b.disabled = true; b.textContent = "已加入队首…";
-    try { await H.api("/api/mishu/read-gen", { bid: bid2, uid: uid2 }); X.toast("已插队，生成约需 5–15 分钟"); setTimeout(() => location.hash === "#/m/read" && viewRead(), 1500); }
-    catch (e) { X.toast("出错了：" + e.message, 3000); b.disabled = false; }
-  }));
+  const draw = () => {
+    const f = X.pref.get("mReadF", "all"), d = doneOf(b);
+    const pass = (u) => f === "all" || (f === "done" ? !!peek(b.bid, u.uid)?.done : f === "todo" ? !peek(b.bid, u.uid)?.done : has(B, b.bid, u.uid));
+    const firstTodo = b.units.find((u) => !peek(b.bid, u.uid)?.done);
+    box.innerHTML = `<div class="m-bookhead"><div class="muted small">${esc((b.authors || []).join("・"))}${b.publisher ? ` · ${esc(b.publisher)}` : ""} · ${b.chapters.length} 章 · ${b.units.length} 节${b.vertical ? " · 原书竖排" : ""}</div>
+        <div class="m-bookc-p">${bar(d, b.units.length)}<span>读完 ${d}/${b.units.length}</span>${firstTodo ? `<a class="act" href="#/m/read/${b.bid}/${firstTodo.uid}">接着读 →</a>` : ""}</div>
+        ${b.note ? `<div class="muted small">${esc(b.note)}</div>` : ""}</div>
+      <div class="m-filter">${UF.map(([k, n]) => `<button data-f="${k}" class="${k === f ? "on" : ""}">${n}</button>`).join("")}</div>
+      ${b.chapters.map((c) => {
+        const us = b.units.filter((u) => u.ch === c.ch), vis = us.filter(pass);
+        if (!vis.length) return "";
+        const cd = us.filter((u) => peek(b.bid, u.uid)?.done).length, open = f !== "all" || us.includes(firstTodo);
+        return `<details class="m-chap" ${open ? "open" : ""}><summary><span class="m-chap-n">${esc(c.n)}</span><span class="m-chap-t">${esc(c.title)}</span><span class="muted small">${cd}/${us.length}</span></summary>
+          ${vis.map((u) => {
+            const k = `${b.bid}/${u.uid}`, r = peek(b.bid, u.uid), js = jobState(J, k), ok = has(B, b.bid, u.uid);
+            const st = r?.done ? `<span class="tc-ok">✓ 读完</span>` : ok ? `<span class="muted">脚本就绪</span>` : js === "running" ? `<span class="tc-warn">生成中…</span>` : js === "queued" ? `<span class="muted">排队中</span>`
+              : `<button class="mini" data-gen="${k}">⚡ 生成脚本</button>`;
+            return `<div class="m-unit"><a href="#/m/read/${b.bid}/${u.uid}"><span class="m-unit-t">${esc(u.title)}</span><span class="muted small">${u.chars} 字 · 约 ${u.min} 分</span></a>${st}</div>`;
+          }).join("")}</details>`;
+      }).join("") || `<div class="empty">没有符合筛选的节。</div>`}`;
+    box.querySelectorAll("[data-f]").forEach((x) => (x.onclick = () => { X.pref.set("mReadF", x.dataset.f); draw(); }));
+    box.querySelectorAll("[data-gen]").forEach((x) => (x.onclick = async () => {
+      const [bid2, uid2] = x.dataset.gen.split("/");
+      x.disabled = true; x.textContent = "已加入队首…";
+      try { await H.api("/api/mishu/read-gen", { bid: bid2, uid: uid2 }); X.toast("已插队，生成约需 5–15 分钟"); } catch (e) { X.toast("出错了：" + e.message, 3000); x.disabled = false; }
+    }));
+  };
+  draw();
 }
 
 async function viewUnit(bid, uid, fromGo) {
   const { app, esc } = X;
-  app.innerHTML = `<div class="toc-head"><a class="link" href="#/m/read">← 书架</a><h1 id="muT">…</h1></div><div class="study-ai" id="mu"><div class="muted">载入中…</div></div>`;
+  app.innerHTML = `<div class="m-rd-head" id="muH"><a class="link" href="#/m/read/${bid}">← 回目录</a></div><div class="study-ai m-rd" id="mu"><div class="muted">载入中…</div></div>`;
   const box = X.$("#mu");
-  let D; try { D = await H.api(`/api/mishu/read/${bid}/${uid}`); } catch (e) { box.innerHTML = e.data ? `<div class="empty">${esc(e.message)}</div>` : H.needLocal("教养"); return; }
+  let D, B; try { [D, B] = await Promise.all([H.api(`/api/mishu/read/${bid}/${uid}`), H.boot().catch(() => null)]); } catch (e) { box.innerHTML = e.data ? `<div class="empty">${esc(e.message)}</div>` : H.needLocal("教养"); return; }
   const U = D.unit, sc = D.script, R = rec(bid, uid);
+  const book = B?.books?.find((x) => x.bid === bid), us = book?.units || [], ix = us.findIndex((u) => u.uid === uid);
+  const prev = us[ix - 1], next = us[ix + 1];
   X.onLeave(() => stopSpeak());
-  X.$("#muT").textContent = `${U.chN} ${U.chTitle} · ${U.title}`;
+  // 页头：面包屑（书 / 章）+ 节标题 + 一行说明；字号统一
+  X.$("#muH").innerHTML = `<div class="m-rd-crumb"><a class="link" href="#/m/read">书架</a> / <a class="link" href="#/m/read/${bid}">${esc(book?.title || bid)}</a> / ${esc(U.chTitle)}</div>
+    <h1 class="m-rd-title">${esc(U.title)}</h1>
+    <div class="muted small">${U.chars} 字${ix >= 0 ? ` · 第 ${ix + 1}/${us.length} 节` : ""}${U.ocr ? " · 扫描版 OCR（可能有错字，图表处显示原书扫描页）" : ""}</div>`;
+  const navHtml = () => `<div class="m-rd-nav">${prev ? `<a class="link" href="#/m/read/${bid}/${prev.uid}">← 上一节：${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="link" href="#/m/read/${bid}/${next.uid}">下一节：${esc(next.title)} →</a>` : ""}</div>`;
   const sent = (i) => U.sents[i]?.t || "";
   const qHtml = (quotes = []) => quotes.map((q) => `<div class="ja-ref m-quote" lang="ja" title="点一下朗读"><span class="m-sn">${q.i[0] === q.i[1] ? q.i[0] : `${q.i[0]}–${q.i[1]}`}</span>${esc(q.ja)}</div>`).join("");
   const warn = (it) => it?.check ? `<div class="m-check">⚠ 核对未通过：${esc(it.check)}</div>` : "";
   // 扫描版的书：图表处显示原书那一页的扫描图（文字识别读不了图），另可展开整节的原书页面
   const pageImg = (pg) => `<img class="m-pg" loading="lazy" src="${H.url(`/api/mishu/book-page/${bid}/${pg}`)}" alt="原书第 ${pg} 页（PDF）">`;
   const figHtml = (pg) => `<figure class="m-fig">${pageImg(pg)}<figcaption>原书这一页有图表（PDF 第 ${pg} 页的扫描图；图里的文字没有转成文字）</figcaption></figure>`;
-  const pagesHtml = () => U.pages ? `<details class="card"><summary>看原书页面（PDF 第 ${U.pages[0]}–${U.pages[1]} 页，排版・图表和原书一样）</summary><div class="m-pages">${Array.from({ length: U.pages[1] - U.pages[0] + 1 }, (_, i) => pageImg(U.pages[0] + i)).join("")}</div></details>` : "";
-  const rawText = () => U.paras.map((p) => p.k === "fig" ? figHtml(p.pg) : p.k === "h" ? `<h4>${esc(p.t)}</h4>` : `<p lang="ja">${U.sents.slice(p.s[0], p.s[1] + 1).map((s) => `<span class="m-s" data-i="${s.i}">${esc(s.t)}</span>`).join("")}</p>`).join("");
+  // 原书页面三种看法：往下滚 / 从右往左（竖排书默认）/ 从左往右
+  const MODES = [["down", "↓ 往下翻"], ["rtl", "← 从右往左"], ["ltr", "→ 从左往右"]];
+  const modeKey = `mPageMode.${bid}`, mode = () => X.pref.get(modeKey, book?.vertical ? "rtl" : "down");
+  const pagesHtml = () => U.pages ? `<details class="card m-pgv"><summary>看原书页面（PDF 第 ${U.pages[0]}–${U.pages[1]} 页，排版・图表和原书一样）</summary>
+      <div class="m-pgbar">${MODES.map(([k, n]) => `<button data-pm="${k}" class="${k === mode() ? "on" : ""}">${n}</button>`).join("")}<span class="sp"></span><button data-pstep="-1" class="m-pside">上一页</button><button data-pstep="1" class="m-pside">下一页</button></div>
+      <div class="m-pages m-pages-${mode()}">${Array.from({ length: U.pages[1] - U.pages[0] + 1 }, (_, i) => pageImg(U.pages[0] + i)).join("")}</div></details>` : "";
+  const bindPages = (root) => {
+    const wrap = root.querySelector(".m-pages"); if (!wrap) return;
+    root.querySelectorAll("[data-pm]").forEach((b) => (b.onclick = () => {
+      X.pref.set(modeKey, b.dataset.pm);
+      root.querySelectorAll("[data-pm]").forEach((x) => x.classList.toggle("on", x === b));
+      wrap.className = `m-pages m-pages-${b.dataset.pm}`;
+    }));
+    root.querySelectorAll("[data-pstep]").forEach((b) => (b.onclick = () => {
+      const m = mode(), w = wrap.querySelector(".m-pg")?.getBoundingClientRect().width || 400, k = +b.dataset.pstep;
+      if (m === "down") wrap.scrollBy({ top: k * (wrap.querySelector(".m-pg")?.getBoundingClientRect().height || 600), behavior: "smooth" });
+      else wrap.scrollBy({ left: (m === "rtl" ? -k : k) * (w + 12), behavior: "smooth" });
+    }));
+  };
+  const rawText = () => U.paras.map((p) => p.k === "fig" ? figHtml(p.pg) : p.k === "h" ? `<div class="m-rd-sub">${esc(p.t)}</div>` : `<p>${U.sents.slice(p.s[0], p.s[1] + 1).map((s) => `<span class="m-s" data-i="${s.i}">${esc(s.t)}</span>`).join("")}</p>`).join("");
   if (!sc) {
     const st = D.status;
     box.innerHTML = `<div class="st"><b>这一节的学习脚本还没生成</b>（${st === "running" ? "正在生成…" : st === "queued" ? `排队中，前面还有 ${D.ahead} 个` : st === "error" ? `上次失败：${esc(D.error || "")}` : "没在队列里"}）
       <div class="st-btns">${st === "running" || st === "queued" ? "" : `<button class="act" data-gen>⚡ 立即生成</button>`}<a class="link" href="#/m/read">回书架</a></div>
-      <div class="muted small">等的时候可以先读原文（点句子朗读）。</div></div><details class="card" open><summary>原文</summary><div class="m-raw">${rawText()}</div></details>${pagesHtml()}`;
+      <div class="muted small">等的时候可以先读原文（点句子朗读）。</div></div><div class="m-rd-text" lang="ja">${rawText()}</div>${pagesHtml()}${navHtml()}`;
+    bindPages(box);
     box.querySelector("[data-gen]")?.addEventListener("click", async (e) => {
       e.target.disabled = true;
       try { await H.api("/api/mishu/read-gen", { bid, uid }); X.toast("已插队"); viewUnit(bid, uid, fromGo); } catch (err) { X.toast(err.message, 3000); e.target.disabled = false; }
@@ -88,7 +162,7 @@ async function viewUnit(bid, uid, fromGo) {
   const tabs = [["① 中文懂思辨", "say"], ["② 听读原著", "read"], ["③ 论点卡", "card"]];
   const render = (s) => {
     X.pref.set(`mread.stage.${bid}/${uid}`, s);
-    box.innerHTML = `<div class="m-tabs">${tabs.map(([n], i) => `<button data-tab="${i}" class="${i === s ? "on" : ""}">${n}</button>`).join("")}<span class="sp"></span><span class="muted small">核对：${esc(sc.verified?.by || "")} · ${sc.verified?.items || 0} 项${sc.verified?.ng ? ` · ⚠ ${sc.verified.ng} 项未通过` : " · 全部通过"}</span></div><div id="muB"></div>`;
+    box.innerHTML = `<div class="m-tabs">${tabs.map(([n], i) => `<button data-tab="${i}" class="${i === s ? "on" : ""}">${n}</button>`).join("")}<span class="sp"></span><span class="muted small">核对：${esc(sc.verified?.by || "")} · ${sc.verified?.items || 0} 项${sc.verified?.ng ? ` · ⚠ ${sc.verified.ng} 项未通过` : " · 全部通过"}</span></div><div id="muB"></div>${navHtml()}`;
     box.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => render(+b.dataset.tab)));
     const body = X.$("#muB");
     if (s === 0) stageSay(body); else if (s === 1) stageRead(body); else stageCard(body);
@@ -147,13 +221,14 @@ async function viewUnit(bid, uid, fromGo) {
       <div class="st-btns"><button class="act" data-all>▶ 全部连读</button><button data-stop>■ 停</button></div>` +
       sc.read.map((r, i) => `<div class="st m-readp">${warn(r)}<div class="ja-ref m-big" lang="ja" data-rd="${i}">${esc(r.quotes.map((q) => q.ja).join(""))}</div>
         <details><summary class="small">中文译文・为什么是核心</summary><div>${esc(r.zh)}</div><div class="muted small">${esc(r.why)}</div></details></div>`).join("") +
-      `<details class="card"><summary>整节原文</summary><div class="m-raw">${rawText()}</div></details>${pagesHtml()}
+      `<details class="card"><summary>整节原文</summary><div class="m-rd-text" lang="ja">${rawText()}</div></details>${pagesHtml()}
       <div class="st-btns"><button class="act" data-tab-go>下一步：论点卡 →</button></div>`;
     body.querySelectorAll("[data-rd]").forEach((el) => (el.onclick = () => { H.tick(); speak(el.textContent); }));
     body.querySelectorAll(".m-s").forEach((s) => (s.onclick = () => speak(s.textContent)));
     body.querySelector("[data-all]").onclick = async () => { const tok = Date.now(); body.dataset.tok = tok; for (const el of body.querySelectorAll("[data-rd]")) { if (body.dataset.tok != tok) break; el.classList.add("on"); await speak(el.textContent); el.classList.remove("on"); } H.tick(); };
     body.querySelector("[data-stop]").onclick = () => { body.dataset.tok = 0; stopSpeak(); };
     body.querySelector("[data-tab-go]").onclick = () => { R.heard = X.today(); H.tick(); render(2); };
+    bindPages(body);
   };
   const stageCard = (body) => {
     const base = sc.card || {}, mine = D.card || {};

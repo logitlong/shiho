@@ -4,8 +4,8 @@
 //   ③ 4 格骨架 + CBT 字数计 / 手写拍照上传（/api/mishu/essay-answer）
 //   ④ GRADERS 并行 6 维批改（Claude Opus 5.5 high + Gemini Neon high），自动抽 ≤3 条表达改写卡进 mrev
 // 真题伴读每周 1–2 道（服务端也有上限），不批量生成。
-import { speak, stopSpeak } from "./speak.js?v=d1e445f64f";
-import { linkLaws } from "./laws.js?v=d1e445f64f";
+import { speak, stopSpeak } from "./speak.js?v=51173bffcb";
+import { linkLaws } from "./laws.js?v=51173bffcb";
 
 let X, H;
 export function initMishuEssay(ctx, h) { X = ctx; H = h; }
@@ -68,6 +68,24 @@ function structuredHtml(S) {
   return `${asks ? `<div class="m-asks"><div class="muted small">设问</div>${asks}</div>` : ""}<div class="muted small" style="margin-top:12px">课题文（${S.chars} 字）</div><div class="m-src long" lang="ja">${paras}</div>`;
 }
 
+// 考卷排版：AI 只标了每行的类型（tools/mishu-server.mjs essayLayout），文字是 PDF 原文
+function layoutHtml(L) {
+  const e = X.esc, front = L.blocks.filter((b) => b.type === "front");
+  // 设问・指示・课题文里 PDF 的折行再接一次（规则同 reflow，不改字）
+  const merge = (ps) => ps.reduce((o, t) => { const p = o[o.length - 1]; if (p && !END.test(p) && !START.test(t) && !/^[（(]?(設問|問)/.test(t) && [...p].length >= 18) o[o.length - 1] = p + t; else o.push(t); return o; }, []);
+  const body = L.blocks.filter((b) => b.type !== "front").map((b) => {
+    const ps = (["ask", "instruction", "passage"].includes(b.type) ? merge(b.paras) : b.paras).map((t) => `<p>${e(t)}</p>`).join("");
+    if (b.type === "heading") return `<div class="m-ex-h">${b.paras.map(e).join(" ")}</div>`;
+    if (b.type === "instruction") return `<div class="m-ex-ins">${ps}</div>`;
+    if (b.type === "passage") return `<div class="m-ex-pass">${ps}</div>`;
+    if (b.type === "ask") return `<div class="m-ex-ask">${b.limit ? `<span class="tag">${b.limit} 字以内</span>` : ""}${ps}</div>`;
+    if (b.type === "source") return `<div class="m-ex-src">${ps}</div>`;
+    if (b.type === "omitted") return `<div class="m-ex-omit">${ps}</div>`;
+    return `<div class="m-ex-note">${ps}</div>`;
+  }).join("");
+  return `${front.length ? `<details class="m-ex-front"><summary>封面・注意事项</summary>${front.map((b) => b.paras.map((t) => `<p>${e(t)}</p>`).join("")).join("")}</details>` : ""}<div class="m-exam" lang="ja">${body}</div>`;
+}
+
 async function viewOne(eid, fromGo) {
   const { app, esc } = X;
   app.innerHTML = `<div class="toc-head"><a class="link" href="#/m/essay">← 真题</a><h1 id="meT">…</h1></div><div class="study-ai" id="meo"><div class="muted">载入中…</div></div>`;
@@ -100,7 +118,14 @@ async function viewOne(eid, fromGo) {
     const raw = `<details class="card" ${G ? "" : "open"}><summary>题目原文${E.masked ? "（学校只公开了设问和出典，课题文没公开）" : ""}</summary><div class="m-pretty" id="mePretty" data-eid="${esc(eid)}" lang="ja">${prettyHtml(E.text)}</div>
         <div class="small"><a class="link" href="${esc(E.url)}" target="_blank" rel="noopener">学校公开的 PDF</a>${E.ocr ? " · 扫描件 OCR，可能有错字" : ""}</div></details>
       ${E.key ? `<details class="card"><summary>出题趣旨・采点基准（学校公开）</summary><div class="m-pretty" lang="ja">${prettyHtml(E.key)}</div>${E.keyUrl ? `<div class="small"><a class="link" href="${esc(E.keyUrl)}" target="_blank" rel="noopener">PDF</a></div>` : ""}</details>` : ""}`;
-    const upgrade = () => { if (E.masked) return; H.api(`/api/mishu/train-src/${eid}`).then((S) => { const el = X.$("#mePretty"); if (!location.hash.includes(`/m/essay/${eid}`) || el?.dataset.eid !== eid) return; if (el && S && !S.unusable && S.paras?.length) el.innerHTML = structuredHtml(S) + `<details style="margin-top:10px"><summary class="small muted">问题册子全文（注意事项・出典・省略标记等，原样）</summary>${prettyHtml(E.text)}</details>`; }).catch(() => {}); };
+    // 考卷排版（第一次打开某题约 20–40 秒，之后直接读缓存）；没好之前先显示按规则重排的原文
+    const upgrade = () => {
+      const el0 = X.$("#mePretty"); if (el0 && !el0.dataset.done) el0.insertAdjacentHTML("afterbegin", `<div class="muted small m-ex-wait">正在按考卷的样子重新排版（只做一次）…</div>`);
+      H.api(`/api/mishu/essay-layout/${eid}`).then((L) => {
+        const el = X.$("#mePretty"); if (!location.hash.includes(`/m/essay/${eid}`) || el?.dataset.eid !== eid) return;
+        if (el && L?.blocks?.length) { el.dataset.done = 1; el.innerHTML = layoutHtml(L) + `<details class="m-ex-raw"><summary class="small muted">PDF 抽出来的原样全文</summary>${prettyHtml(E.text)}</details>`; }
+      }).catch(() => { X.$(".m-ex-wait")?.remove(); });
+    };
     setTimeout(upgrade, 0);
     if (!G) {
       body.innerHTML = `${raw}<div class="st"><b>这道题还没有解剖伴读。</b><div class="muted small">生成约 5–15 分钟（Opus 5.5 high 生成 + Gemini Neon high 逐项复核）。每周 1–2 道。</div>

@@ -11,14 +11,14 @@
 //   mprep["m:chk:<id>"] / ["m:due:<school>"] / ["m:sch:<id>"]                      死线清单・出愿截止日・关注的学校
 //   mrev["m:r:<kind>:<id>"]   = {kind, ref, due, iv, n, ...}                          复习（logic / read / card / rw）
 // 学习时长统一记进 S.days[今天]（热力图・学习地图都看这个）。
-import { ENV, apiUrl, localProbe } from "./store.js?v=d1e445f64f";
-import { stopSpeak } from "./speak.js?v=d1e445f64f";
-import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=d1e445f64f";
-import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=d1e445f64f";
-import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=d1e445f64f";
-import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=d1e445f64f";
-import { initMishuIv, viewIv } from "./mishuiv.js?v=d1e445f64f";
-import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS } from "./mishutrain.js?v=d1e445f64f";
+import { ENV, apiUrl, localProbe } from "./store.js?v=51173bffcb";
+import { stopSpeak } from "./speak.js?v=51173bffcb";
+import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=51173bffcb";
+import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=51173bffcb";
+import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=51173bffcb";
+import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=51173bffcb";
+import { initMishuIv, viewIv } from "./mishuiv.js?v=51173bffcb";
+import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS } from "./mishutrain.js?v=51173bffcb";
 
 let X;
 const CAP_N = 15, CAP_MS = 15 * 60e3;

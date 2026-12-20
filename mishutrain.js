@@ -5,7 +5,7 @@
 // 每篇真题第一次用到时，服务器整理一次段落・句子・设问（/api/mishu/train-src/<eid>，AI 只给行号）；批改 /api/mishu/train-check 只对照课题文（L3/L4 加学校公表的出题趣旨）。
 // 过关标准（同一级 3 次 ✓ 升级，可手动跳级）是本站的练习设计，不是学校标准。
 // 记录：mflow["m:train"] = {level, pass:{1:n,…}}；mflow["m:start"] = {date}；每次作答 messay["m:t:<L>:<eid>[#段/范围/设问]"] = {text, claim, verdict, fb, at}
-import { speak, stopSpeak } from "./speak.js?v=d1e445f64f";
+import { speak, stopSpeak } from "./speak.js?v=51173bffcb";
 
 let X, H;
 export function initMishuTrain(ctx, h) { X = ctx; H = h; }
@@ -127,12 +127,13 @@ export async function viewTrain(level) {
   try { await H.boot(); } catch { X.$("#mtr").innerHTML = H.needLocal(); return; }
   const cur = trainLevel();
   X.$("#mtr").innerHTML = `${started() ? "" : `<div class="st"><b>还没做第 0 步。</b> <a class="act" href="#/m/start">先看清目标 →</a></div>`}
+    <div class="m-howto">怎么升级：每一级都从真题里取材料；你交一次，AI 判成「✓ 合格」（且没超字数）就记 1 次。<b>同一级拿到 ${PASS} 次 ✓，自动升到下一级</b>。右边的「拿到 ✓ 0/${PASS} 次」就是这一级的进度，和年级、学校无关。</div>
     <div class="m-ladder">${LEVELS.map(([L, n, d]) => {
       const p = passOf(L), st = L < cur ? "done" : L === cur ? "cur" : "lock";
       return `<div class="m-rung ${st}"><div><b>L${L} ${n}</b>${st === "cur" ? ' <span class="tag on">当前</span>' : st === "done" ? ' <span class="tc-ok">✓</span>' : ""}<div class="muted small">${d}</div></div>
-        <div class="m-rung-r"><span class="small">${L <= 4 ? `✓ ${p}/${PASS}` : `完成 ${p} 篇`}</span><a class="act" href="#/m/train/${L}${st === "lock" ? "?jump=1" : ""}">${st === "lock" ? "跳到这一级" : "练这一级"}</a></div></div>`;
+        <div class="m-rung-r"><span class="small">${L <= 4 ? `拿到 ✓ ${p}/${PASS} 次` : `完成 ${p} 篇`}</span><a class="act" href="#/m/train/${L}${st === "lock" ? "?jump=1" : ""}">${st === "lock" ? "跳到这一级" : "练这一级"}</a></div></div>`;
     }).join("")}</div>
-    <div class="muted small">升级标准是本站的练习设计（同一级 ${PASS} 次 ✓），不是学校标准。点「跳到这一级」会把当前级别设成那一级。</div>`;
+    <div class="muted small">「3 次 ✓」是本站的练习设计，不是学校标准；觉得太简单可以点「跳到这一级」直接跳级。</div>`;
 }
 
 // ---------- 某一级 ----------
@@ -162,7 +163,7 @@ async function viewLevel(L, fromGo) {
     const S = M.S.sents.slice(M.a, M.b + 1), k = tkey(L, M.e.id, M.sub);
     let claim = null;
     const paraHtml = () => { let html = "", p = -1; for (const x of S) { if (x.p !== p) { if (p >= 0) html += "</p>"; html += "<p>"; p = x.p; } html += `<span class="m-s" data-i="${x.i}">${esc(x.t)}</span>`; } return html + "</p>"; };
-    box.innerHTML = `<div class="st"><div class="muted small"><a class="link" href="#/m/essay/${M.e.id}">${esc(M.e.title)}</a>${M.S.ocr ? " · OCR（可能有错字）" : ""} · ${S.length} 句 · ${cnt(S.map((x) => x.t).join(""))} 字 · 已过关 ${passOf(L)}/${PASS}</div>
+    box.innerHTML = `<div class="st"><div class="muted small"><a class="link" href="#/m/essay/${M.e.id}">${esc(M.e.title)}</a>${M.S.ocr ? " · OCR（可能有错字）" : ""} · ${S.length} 句 · ${cnt(S.map((x) => x.t).join(""))} 字 · 本级拿到 ✓ ${passOf(L)}/${PASS} 次（满 ${PASS} 次升下一级）</div>
       ${M.ask ? `<div class="m-ask"><b>原题 ${esc(M.ask.label)}</b> <span lang="ja">${esc(M.ask.text)}</span>${M.own ? "" : `<div class="muted small">原题没写字数，这里按 ${M.limit} 字练（本站设定）。</div>`}</div>` : ""}
       <div class="st-btns"><button data-say>▶ 听原文</button><button data-stop>■</button><span class="sp"></span><button class="mini" data-skip>换一段</button></div>
       <div class="m-src${L >= 3 ? " long" : ""}" lang="ja">${paraHtml()}</div>${pinBar()}</div>
