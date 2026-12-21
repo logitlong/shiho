@@ -5,7 +5,7 @@
 //   #/m/iv/bank|docs|words|history   题库（每题带官方出处）・我的书类・错词表・记录（「この」每分钟曲线）
 // 数据：个人内容（转写・记录・错词表・书类）全在服务器 data/mishu/local/（不进 git）；前端只在 mprep["m:iv:stat"] 记一个小摘要。
 // 红线：种子题只来自 schools.json 官方原文（服务器逐字核对出处）；示范回答只用自己书类里的事实，没有就占位；不自创假想事案。
-import { stopSpeak } from "./speak.js?v=51173bffcb";
+import { stopSpeak } from "./speak.js?v=0cb44e4993";
 
 let X, H;
 export function initMishuIv(ctx, h) { X = ctx; H = h; }
@@ -61,6 +61,11 @@ function bumpStat(rec) {
 // ---------- 样式（只注入一次；颜色全用站点变量，浅色/深色都能用；会议室固定深色） ----------
 const CSS = `
 .iv { max-width: 980px; margin: 0 auto; padding-bottom: 50px; }
+#iv-wh { margin-left: 10px; font-size: 12px; white-space: nowrap; }
+.iv-readp .exam { max-height: 52vh; overflow: auto; white-space: pre-wrap; line-height: 1.9; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; font-size: 15px; }
+.iv-readp textarea { width: 100%; box-sizing: border-box; }
+.iv-rdt { font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 600; }
+.iv-rdt.late { color: #c0392b; }
 .iv [hidden], .iv-room [hidden] { display: none !important; }
 .iv-head select { font: inherit; font-size: 13px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; margin-left: auto; max-width: 320px; }
 .iv button.b, .iv-room button.b, .iv-dlg button.b { border: 1px solid var(--line); border-radius: 6px; padding: 5px 14px; background: var(--paper); color: var(--ink); font-size: 14px; }
@@ -317,9 +322,32 @@ function makeRecognizer(onText) {
     abort() { listening = false; try { rec?.abort(); } catch {} },
   };
 }
+// ---------- 本机 Whisper（mlx-whisper，tools/mishu-stt.mjs）：录完整段送本机转写，比浏览器识别准，Safari 也能用；没有时退回 Chrome 识别 ----------
+let WH = { state: "off" };
+const whisperOn = () => pref("ivWhisper", "1") === "1" && (WH.state === "ready" || WH.state === "loading");
+async function whisperWarm() {
+  try { WH = await H.api("/api/mishu/stt-warm", {}); } catch { WH = { state: "none" }; }
+  for (let i = 0; i < 40 && WH.state === "loading"; i++) { whLabel(); await sleep(1500); try { WH = await H.api("/api/mishu/stt"); } catch { break; } }
+  whLabel();
+}
+function whLabel() {
+  const el = $("#iv-wh"); if (!el) return;
+  const st = { ready: "就绪", loading: "加载模型中…", error: "用不了", none: "没有本机服务", off: "未启动" }[WH.state] || WH.state;
+  el.innerHTML = `<label title="${esc(WH.error || "录完整段在这台电脑上转写（whisper-large-v3-turbo），录音不出这台电脑；关掉就用浏览器自带的识别")}"><input type="checkbox" id="iv-whon" ${pref("ivWhisper", "1") === "1" ? "checked" : ""} ${WH.state === "ready" || WH.state === "loading" ? "" : "disabled"}> 本机 Whisper 转写：${st}</label>`;
+  $("#iv-whon").onchange = (e) => setPref("ivWhisper", e.target.checked ? "1" : "0");
+}
+async function whisperText(blob, ms = 60000) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(H.url("/api/mishu/stt"), { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob, signal: ctl.signal });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    return String(d.text || "").trim();
+  } finally { clearTimeout(t); }
+}
+
 let mic = null;
 async function getMic() {
-  if (!SR) throw new Error("这个浏览器不支持语音识别，请用 Chrome 打开（或勾选「打字回答」）。");
+  if (!SR && !whisperOn()) throw new Error("这个浏览器没有语音识别，本机 Whisper 也没开：请用 Chrome 打开（或勾选「打字回答」）。");
   try { if (!mic || !mic.active) mic = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch { throw new Error("没有拿到麦克风权限。请在地址栏左边允许麦克风（或勾选「打字回答」）。"); }
   return mic;
@@ -329,7 +357,7 @@ function releaseMic() { if (mic) { mic.getTracks().forEach((t) => t.stop()); mic
 // ---------- 录音（单题和模拟面试共用）：3 秒想结论 → 录音 → {text, duration, audioUrl, typed} ----------
 let REC = null; // 正在进行的一次回答，离开页面时 abort
 const ABORT = "__abort";
-async function recordAnswer(box, { limit = 0, think = 3, silence = 0, typed = false, room = null, memo = "" } = {}) {
+async function recordAnswer(box, { limit = 0, think = 3, silence = 0, typed = false, room = null, memo = "", whisperWait = 60000 } = {}) {
   const tok = { aborted: false, finish: null };
   tok.abort = () => { tok.aborted = true; tok.finish?.(); };
   REC = tok;
@@ -339,7 +367,7 @@ async function recordAnswer(box, { limit = 0, think = 3, silence = 0, typed = fa
     for (let n = think; n > 0; n--) { check(); $(".num", box).textContent = n; await sleep(1000); }
   }
   check();
-  if (typed || !SR) return typedAnswer(box, { limit, tok });
+  if (typed || (!SR && !whisperOn())) return typedAnswer(box, { limit, tok });
   const stream = await getMic();
   check();
   box.innerHTML = `<div class="iv-rtop"><span class="iv-dot"></span> 录音中 <span class="t">0</span> 秒${limit ? ` / 限时 ${limit} 秒` : "（不限时）"}<span class="sil"></span></div>
@@ -356,8 +384,9 @@ async function recordAnswer(box, { limit = 0, think = 3, silence = 0, typed = fa
   actx.createMediaStreamSource(stream).connect(an);
   const buf = new Float32Array(an.fftSize);
   let floor = 0, nFloor = 0, spoke = 0, lastVoice = Date.now(), lastText = "";
-  const recog = makeRecognizer((t) => { live.textContent = t; if (t !== lastText) { lastText = t; lastVoice = Date.now(); spoke += 0.5; } });
-  mr.start(); recog.start();
+  const recog = SR ? makeRecognizer((t) => { live.textContent = t; if (t !== lastText) { lastText = t; lastVoice = Date.now(); spoke += 0.5; } }) : null;
+  if (!recog) live.innerHTML = `<span class="hint">（说完后由本机 Whisper 一起转写）</span>`;
+  mr.start(); recog?.start();
   const t0 = Date.now();
   await new Promise((resolve) => {
     const finish = () => { clearInterval(tick); document.removeEventListener("keydown", onKey); tok.finish = null; resolve(); };
@@ -389,13 +418,21 @@ async function recordAnswer(box, { limit = 0, think = 3, silence = 0, typed = fa
   room?.meSpeaking(false); room?.micOn(false);
   const duration = Math.round((Date.now() - t0) / 1000);
   try { mr.stop(); } catch {}
-  if (tok.aborted) { recog.abort(); throw new Error(ABORT); }
+  if (tok.aborted) { recog?.abort(); throw new Error(ABORT); }
   stopBtn.disabled = true;
   live.textContent += "\n（正在整理最后一句…）";
-  const [text] = await Promise.all([recog.stop(), recStopped]);
+  const [chrome = ""] = await Promise.all([recog ? recog.stop() : "", recStopped]);
+  const blob = new Blob(chunks, { type: mr.mimeType });
+  let text = chrome, via = recog ? "chrome" : "";
+  if (whisperOn() && blob.size > 1500 && !tok.aborted) {
+    live.textContent = (chrome ? chrome + "\n" : "") + "（本机 Whisper 转写中…）";
+    try { const w = await whisperText(blob, WH.state === "ready" ? whisperWait : Math.max(whisperWait, 40000)); if (w) { text = w; via = "whisper"; } }
+    catch {} // 转写失败或超时：用浏览器识别的结果
+  }
+  if (tok.aborted) throw new Error(ABORT);
   box.innerHTML = "";
   if (REC === tok) REC = null;
-  return { text, duration, audioUrl: URL.createObjectURL(new Blob(chunks, { type: mr.mimeType })) };
+  return { text, chrome, via, duration, audioUrl: URL.createObjectURL(blob) };
 }
 // 打字回答：没有 Chrome 语音识别或没有麦克风时用
 function typedAnswer(box, { limit, tok }) {
@@ -489,12 +526,13 @@ export async function viewIv(a, b) {
   const tab = TABS.some(([k]) => k === (a || "").split("?")[0]) ? a.split("?")[0] : "practice";
   b = (b || "").split("?")[0];
   sid = pref("ivSchool", "nichidai");
-  X.app.innerHTML = `<div class="iv"><div class="toc-head iv-head">${H.back()}<h1>面接・口述练习</h1><select id="iv-school" title="志望校：面试官的关注点按这所学校的官方记载来"></select></div>
+  X.app.innerHTML = `<div class="iv"><div class="toc-head iv-head">${H.back()}<h1>面接・口述练习</h1><select id="iv-school" title="志望校：面试官的关注点按这所学校的官方记载来"></select><span id="iv-wh" class="hint"></span></div>
     <div class="m-tabs">${TABS.map(([k, n]) => `<a href="#/m/iv/${k}" class="${k === tab ? "on" : ""}">${n}</a>`).join("")}</div>
     <div id="iv-off"></div><div id="ivb"><div class="loading">载入中…</div></div></div>`;
   try { await load(); } catch (e) { $("#ivb").innerHTML = H.needLocal("面接练习"); return; }
   if (sid !== "_generic" && !D.schools.some((s) => s.id === sid)) sid = "nichidai";
   renderSchoolSelect();
+  if (WH.state === "ready") whLabel(); else whisperWarm();
   $("#iv-school").onchange = () => { setPref("ivSchool", $("#iv-school").value); X.route(); };
   const box = $("#ivb");
   if (tab !== "words" && tab !== "history" && tab !== "docs") $("#iv-off").innerHTML = officialBox(schoolObj(), tab === "mock");
@@ -554,7 +592,7 @@ async function viewPractice(box, qid) {
       <label>声音 <select id="iv-voice">${Object.entries(VOICES).map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}<option value="random">随机</option></select></label>
       <label>语速 <select id="iv-rate"><option value="-15">慢</option><option value="0">正常</option><option value="10">快</option></select></label>
       <label>时间 <select id="iv-limit"><option value="60">限时 60 秒</option><option value="90">限时 90 秒</option><option value="120">限时 120 秒</option><option value="0">不限时</option></select></label>
-      <label><input type="checkbox" id="iv-typed" ${SR ? "" : "checked disabled"}> 打字回答</label>
+      <label><input type="checkbox" id="iv-typed" ${SR || whisperOn() ? "" : "checked"}> 打字回答</label>
     </div>
     <div class="ivc"><div class="iv-q"><button class="iv-spk" id="iv-play" title="再听一次">${ICON.spk}</button>
       <div class="grow"><div class="eyebrow">面试官的问题</div><span id="iv-qhint" class="hint">面试官在提问，请听…</span></div>
@@ -609,7 +647,7 @@ async function startAnswer() {
   try { r = await recordAnswer($("#iv-rec"), { limit: +$("#iv-limit").value, typed: $("#iv-typed").checked }); }
   catch (e) { if (e.message !== ABORT) { alert(e.message); const s = $("#iv-start"); if (s) s.hidden = false; } return; }
   const rec = analyze({ id: newId("a"), type: "answer", date: new Date().toISOString(), school: sid, qid: cur.id, cat: cur.cat, question: cur.q,
-    attempt: attempts.length + 1, duration: r.duration, transcript: r.text, typed: !!r.typed });
+    attempt: attempts.length + 1, duration: r.duration, transcript: r.text, typed: !!r.typed, via: r.via || "", chrome: r.via === "whisper" && r.chrome !== r.text ? r.chrome : "" });
   attempts.push({ ...rec, audioUrl: r.audioUrl });
   await saveRecord(rec); bumpStat(rec);
   showResult();
@@ -618,8 +656,8 @@ function showResult() {
   const a = attempts.at(-1), box = $("#iv-result");
   setSubs(true);
   box.hidden = false;
-  box.innerHTML = `<div class="ivc"><div class="ivrow"><h2 style="margin:0">第 ${a.attempt} 次${a.typed ? "（打字）" : ""}</h2><span class="sp"></span>${a.audioUrl ? `<audio controls src="${a.audioUrl}"></audio>` : ""}</div>
-      <div id="iv-ana"></div>
+  box.innerHTML = `<div class="ivc"><div class="ivrow"><h2 style="margin:0">第 ${a.attempt} 次${a.typed ? "（打字）" : ""}</h2>${a.via ? `<span class="hint">转写：${a.via === "whisper" ? "本机 Whisper" : "浏览器识别"}</span>` : ""}<span class="sp"></span>${a.audioUrl ? `<audio controls src="${a.audioUrl}"></audio>` : ""}</div>
+      <div id="iv-ana"></div>${a.chrome ? `<details><summary class="hint">浏览器识别的版本（对照）</summary><div class="iv-tr" lang="ja">${esc(a.chrome)}</div></details>` : ""}
       <div class="ivrow"><button class="b" id="iv-seladd">把选中的文字加入错词表</button><span class="hint">先用鼠标在上面的转写文字里选中说错的部分</span></div>
       <details><summary class="hint">识别错了？手动修改转写文字</summary><textarea id="iv-tredit" rows="4" lang="ja">${esc(a.transcript)}</textarea><button class="b" id="iv-trsave">用修改后的文字重新检查</button></details></div>
     <div id="iv-cmp"></div>
@@ -743,25 +781,65 @@ async function viewMock(box) {
       <label class="field"><span>时长</span><select id="mk-min">${[10, 15, 20, 30].map((n) => `<option value="${n}" ${n === defMin ? "selected" : ""}>${n} 分钟</option>`).join("")}</select></label></div>
       <div class="two"><label class="field"><span>说完的判断</span><select id="mk-sil"><option value="2">停顿 2 秒</option><option value="3" selected>停顿 3 秒</option><option value="4">停顿 4 秒</option><option value="0">只用空格键</option></select></label>
       ${exams.length ? `<label class="field"><span>例题</span><select id="mk-exam"><option value="">不用例题</option>${exams.map((x) => `<option value="${x.id}">${esc(x.title)}${x.masked ? "（课题文部分非公开）" : ""}</option>`).join("")}</select></label>` : "<span></span>"}</div>
+      <div class="field"><span>面试类型</span><div class="radio">
+        <label><input type="radio" name="mk-style" value="mix" checked> <b>综合</b><small>志望动机・经历・书类，可在中段加例题</small></label>
+        <label><input type="radio" name="mk-style" value="docs"> <b>A 书类深挖</b><small>面试官逐条拿你的书类追问「具体是？为什么？结果？和法曹的关系？」，约 8 问</small></label>
+        <label><input type="radio" name="mk-style" value="read" ${exams.some((e) => !e.masked) ? "" : "disabled"}> <b>B 读文口述</b><small>先限时读一篇公开真题的课题文，再连续口头试问（要旨→立场→反论→法曹）${exams.some((e) => !e.masked) ? "" : "（这所学校没有公开了课题文的真题）"}</small></label></div></div>
+      <div class="two" id="mk-readopt" hidden><label class="field"><span>阅读时间（练习设定）</span><select id="mk-readmin">${[5, 8, 10, 15].map((n) => `<option value="${n}" ${n === 10 ? "selected" : ""}>${n} 分钟</option>`).join("")}</select></label>
+        <label class="chk" style="align-self:end"><input type="checkbox" id="mk-see" checked> 口述时可以看课题文和笔记</label></div>
       <div class="field"><span>模式</span><div class="radio">
         <label><input type="radio" name="mk-mode" value="full" checked> <b>完整面试</b><small>中途不点评，结束出报告</small></label>
         <label><input type="radio" name="mk-mode" value="step"> <b>逐题模式</b><small>每答完一题马上点评</small></label></div></div>
       <label class="chk"><input type="checkbox" id="mk-cc"> 显示面试官的字幕（不勾 = 只听声音，和真实面试一样）</label>
-      <label class="chk"><input type="checkbox" id="mk-typed" ${SR ? "" : "checked disabled"}> 打字回答${SR ? "（没有麦克风时用）" : "（这个浏览器没有语音识别，请用 Chrome）"}</label>
+      <label class="chk"><input type="checkbox" id="mk-typed" ${SR || whisperOn() ? "" : "checked"}> 打字回答${SR || whisperOn() ? "（没有麦克风时用）" : "（这个浏览器没有语音识别、本机 Whisper 也没开，请用 Chrome）"}</label>
       <div class="ivrow"><button class="b pri big" id="mk-start">开始面试</button></div>
       <p class="hint">面试官说完就直接开始录音；你说完停下来，面试官先附和一句再接着问。随时按<b>空格键</b>结束这次回答。声音：主査 Keita（男）、副査 Nanami（女）。</p>
     </div></div><div id="iv-report"></div>`;
   $("#mk-panel").value = pref("ivPanel", "2");
+  const styleOf = () => $("input[name=mk-style]:checked").value;
+  // 读文口述只能用公开了课题文的题（著作权遮蔽的只有设问和出处，读不了）
+  const onStyle = () => {
+    const rd = styleOf() === "read", sel = $("#mk-exam");
+    $("#mk-readopt").hidden = !rd;
+    if (sel) for (const o of sel.options) { const x = exams.find((e) => e.id === o.value); o.disabled = rd && (!x || !!x.masked); }
+    if (rd && sel && (!sel.value || sel.selectedOptions[0]?.disabled)) sel.value = exams.find((e) => !e.masked)?.id || "";
+  };
+  box.querySelectorAll("input[name=mk-style]").forEach((r) => (r.onchange = onStyle));
   $("#mk-start").onclick = async () => {
-    const typed = $("#mk-typed").checked;
+    const typed = $("#mk-typed").checked, style = styleOf();
+    if (style === "docs" && !D0.length) return alert("「A 书类深挖」要先在「书类」写好至少一份（面试官只问你书类里写的内容）。");
+    if (style === "read" && !$("#mk-exam")?.value) return alert("「B 读文口述」要先在右边「例题」里选一篇课题文。");
     if (!typed) try { await getMic(); } catch (e) { return alert(e.message); }
     setPref("ivPanel", $("#mk-panel").value);
     let exam = null;
     const eid = $("#mk-exam")?.value;
     if (eid) { const r = await call(`exam/${eid}`); if (r.ok) exam = r; else return alert(r.error); }
-    startMock({ panel: +$("#mk-panel").value, minutes: +$("#mk-min").value, silence: +$("#mk-sil").value,
-      mode: $("input[name=mk-mode]:checked").value, cc: $("#mk-cc").checked, typed, exam });
+    const o = { panel: +$("#mk-panel").value, minutes: +$("#mk-min").value, silence: +$("#mk-sil").value,
+      mode: $("input[name=mk-mode]:checked").value, cc: $("#mk-cc").checked, typed, exam, style, canSee: style !== "read" || $("#mk-see").checked };
+    if (style === "read") o.memo = await readPhase(box, exam, +$("#mk-readmin").value);
+    if (o.memo === ABORT) return viewMock(box);
+    startMock(o);
   };
+}
+// 模式 B：限时读课题文（可写笔记）→ 读完或时间到 → 进会议室口述。课题文只用公开真题（data/mishu/local/essays/）。
+function readPhase(box, exam, min) {
+  return new Promise((resolve) => {
+    const n = [...String(exam.text || "").replace(/\s/g, "")].length, end = Date.now() + min * 60e3;
+    box.innerHTML = `<div class="ivc iv-readp"><div class="ivrow"><h2 style="margin:0" lang="ja">${esc(exam.title)}</h2><span class="sp"></span><span class="iv-rdt">${min}:00</span></div>
+      <p class="hint">${n} 字。读完以后面试官会先请你用 1 分钟说明要旨，再问你的立场、理由和对反论的回应。可以在下面记笔记（${exam.masked ? esc(exam.maskNote || "课题文部分非公开") + "；" : ""}${exam.ocr ? "OCR 文字，可能有错字；" : ""}阅读时间是练习设定，不是学校公布的）。</p>
+      <div class="exam" lang="ja">${esc(exam.text)}</div>
+      <textarea id="iv-rmemo" rows="5" lang="ja" placeholder="笔记：要旨・筆者の主張・自分の立場と理由・予想される反論"></textarea>
+      <div class="ivrow"><button class="b" id="iv-rback">取消</button><span class="sp"></span><button class="b pri big" id="iv-rgo">读完了，开始口述</button></div></div>`;
+    const tick = setInterval(() => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000)), el = $(".iv-rdt", box);
+      if (el) { el.textContent = mmss(left); el.classList.toggle("late", left <= 60); }
+      if (!el || left <= 0) done($("#iv-rmemo")?.value || "");
+    }, 500);
+    const done = (v) => { clearInterval(tick); resolve(v); };
+    $("#iv-rgo").onclick = () => done($("#iv-rmemo").value);
+    $("#iv-rback").onclick = () => done(ABORT);
+    X.onLeave(() => clearInterval(tick));
+  });
 }
 const WHO = { A: ["主査", "主", "ja-JP-KeitaNeural"], B: ["副査", "副", "ja-JP-NanamiNeural"] };
 function startMock(o) {
@@ -778,7 +856,7 @@ function openRoom() {
     <button class="treplay" title="再听一次">${ICON.replay}</button><div class="tname" lang="ja">${esc(M.schoolName)}　${WHO[w][0]}</div></div>`;
   RM = document.createElement("div");
   RM.className = "iv-room";
-  RM.innerHTML = `<div class="rtop"><div><span class="recb"><i></i>REC</span><b lang="ja">${esc(M.schoolName)}　${M.school === "tsukuba" ? "口述試験" : "面接"}</b>　${M.mode === "step" ? "逐题模式" : "完整面试"}${M.exam ? "・含例题" : ""}</div>
+  RM.innerHTML = `<div class="rtop"><div><span class="recb"><i></i>REC</span><b lang="ja">${esc(M.schoolName)}　${M.school === "tsukuba" ? "口述試験" : "面接"}</b>　${M.style === "read" ? "读文口述" : M.style === "docs" ? "书类深挖" : M.mode === "step" ? "逐题模式" : "完整面试"}${M.style === "read" ? "" : M.exam ? "・含例题" : ""}</div>
       <div><span class="el">0:00</span> / ${M.minutes}:00</div><div class="r">只在本机，不上传录像</div></div>
     <div class="rbody"><div class="stage">
         <div class="tiles" style="--n:${two ? 3 : 2}">${tile("A")}${two ? tile("B") : ""}
@@ -786,11 +864,11 @@ function openRoom() {
         <div class="cap off" lang="ja"></div><div class="rrec"></div>
         <div class="acts"><button class="b pri ans" hidden>开始回答（麦克风出错时用）</button><button class="b pri nxt" hidden>下一题</button></div></div>
       <aside class="panel off" data-p="log"><div class="phead"><span>对话记录</span><button class="x" title="关闭">✕</button></div><div class="pbody log iv"></div></aside>
-      ${M.exam ? `<aside class="panel off" data-p="exam"><div class="phead"><span lang="ja">例題：${esc(M.exam.title)}</span><button class="x">✕</button></div><div class="pbody"><div class="hint">${M.exam.masked ? esc(M.exam.maskNote || "课题文部分非公开") : ""}${M.exam.ocr ? "（OCR 文字，可能有错字）" : ""}</div><div class="exam" lang="ja">${esc(M.exam.text)}</div></div></aside>` : ""}
+      ${M.exam && M.canSee !== false ? `<aside class="panel off" data-p="exam"><div class="phead"><span lang="ja">例題：${esc(M.exam.title)}</span><button class="x">✕</button></div><div class="pbody"><div class="hint">${M.exam.masked ? esc(M.exam.maskNote || "课题文部分非公开") : ""}${M.exam.ocr ? "（OCR 文字，可能有错字）" : ""}</div><div class="exam" lang="ja">${esc(M.exam.text)}</div>${M.memo ? `<div class="hint">你的笔记</div><div class="exam" lang="ja">${esc(M.memo)}</div>` : ""}</div></aside>` : ""}
     </div>
     <div class="rbar"><div class="side"><span class="ivctl static mic">${ICON.mic}<span>麦克风</span></span></div>
       <div class="mid"><button class="ivctl cc">${ICON.cc}<span>字幕</span></button><button class="ivctl lg">${ICON.chat}<span>记录</span></button>
-        ${M.exam ? `<button class="ivctl ex">${ICON.doc}<span>例题</span></button>` : ""}<button class="ivctl cam">${ICON.video}<span>摄像头</span></button></div>
+        ${M.exam && M.canSee !== false ? `<button class="ivctl ex">${ICON.doc}<span>${M.style === "read" ? "课题文" : "例题"}</span></button>` : ""}<button class="ivctl cam">${ICON.video}<span>摄像头</span></button></div>
       <div class="side r"><button class="leave">结束面试</button></div></div>`;
   document.body.append(RM);
   document.body.classList.add("iv-in-room");
@@ -850,7 +928,7 @@ function bubble(t) {
   if (t.role === "i") {
     const show = !!M?.cc;
     const label = t.kind === "followup" || t.kind === "exam-followup" ? `<span class="iv-tag ai">AI 追问</span>`
-      : t.kind === "exam" ? `<span class="iv-tag">例题</span>` : basisOk(t.basis) ? `<span class="iv-tag ok">依据官方原文</span>` : t.kind === "question" ? `<span class="iv-tag ai">AI 提问</span>` : "";
+      : t.kind === "exam" || (t.kind === "exam-followup" && M?.style === "read") ? `<span class="iv-tag">${M?.style === "read" ? "课题文" : "例题"}</span>` : basisOk(t.basis) ? `<span class="iv-tag ok">依据官方原文</span>` : t.kind === "question" ? `<span class="iv-tag ai">AI 提问</span>` : "";
     d.innerHTML = `<div class="ivwho">${M.panel === 2 ? WHO[t.who]?.[0] || "面接官" : "面接官"} ${label}<button class="lnk rp">再听</button><button class="lnk sb">${show ? "隐藏字幕" : "字幕"}</button></div>
       <div class="ivsubs" ${show ? "" : "hidden"}><div lang="ja">${esc(t.text)}</div>${basisOk(t.basis) ? `<div class="ivwhy">依据：<q lang="ja">${esc(t.basis)}</q></div>` : ""}${t.intent ? `<div class="ivwhy">想考察：${esc(t.intent)}</div>` : ""}</div>`;
     const sb = $(".sb", d), box = $(".ivsubs", d);
@@ -870,7 +948,7 @@ function bubble(t) {
 async function mNext(ackText = "") {
   if (!M || M.done || !RM) return;
   $(".ans", RM).hidden = true; $(".nxt", RM).hidden = true;
-  const req = call("next", { school: M.school, minutes: M.minutes, elapsedSec: elapsed(), panel: M.panel, exam: M.exam ? { id: M.exam.id, title: M.exam.title } : null,
+  const req = call("next", { school: M.school, minutes: M.minutes, elapsedSec: elapsed(), panel: M.panel, exam: M.exam ? { id: M.exam.id, title: M.exam.title } : null, style: M.style || "mix",
     turns: M.turns.map(({ role, text, who, kind }) => ({ role, text, who, kind })) });
   if (ackText) await mSpeak(ackText, M.lastWho);
   if (!M || M.done || !RM) return;
@@ -899,7 +977,7 @@ async function mAnswer() {
   $(".ans", RM).hidden = true;
   stopAudio();
   let r;
-  try { r = await recordAnswer($(".rrec", RM), { limit: 180, think: 0, silence: M.silence, typed: M.typed, room: RM.room }); }
+  try { r = await recordAnswer($(".rrec", RM), { limit: 180, think: 0, silence: M.silence, typed: M.typed, room: RM.room, whisperWait: 20000 }); }
   catch (e) { if (e.message === ABORT) return; alert(e.message); if (RM) $(".ans", RM).hidden = false; return; }
   if (!M || M.done) return;
   if (!r.text) { // 没听到：像真人一样请你再说一次
@@ -908,7 +986,7 @@ async function mAnswer() {
     return;
   }
   const q = [...M.turns].reverse().find((x) => x.role === "i");
-  const t = analyze({ role: "c", text: r.text, transcript: r.text, dur: r.duration, audioUrl: r.audioUrl, typed: !!r.typed });
+  const t = analyze({ role: "c", text: r.text, transcript: r.text, dur: r.duration, audioUrl: r.audioUrl, typed: !!r.typed, via: r.via || "" });
   M.turns.push(t);
   const el = bubble(t);
   // 每个回答也记一条（「この」曲线包括模拟面试）
@@ -931,13 +1009,13 @@ async function mFinish() {
   if (!M || M.done) return;
   M.done = true;
   REC?.abort(); stopAudio();
-  const rec = { id: M.id, type: "interview", date: M.date, school: M.school, schoolName: M.schoolName, minutes: M.minutes, panel: M.panel, mode: M.mode,
+  const rec = { id: M.id, type: "interview", date: M.date, school: M.school, schoolName: M.schoolName, minutes: M.minutes, panel: M.panel, mode: M.mode, style: M.style || "mix",
     exam: M.exam ? { id: M.exam.id, title: M.exam.title } : null, elapsed: Math.round(elapsed()), turns: M.turns.map(({ audioUrl, ...t }) => t) };
   const answered = rec.turns.filter((t) => t.role === "c" && t.text).length;
   if (!answered) { mStatus("还没有回答任何问题，没有报告。"); setTimeout(() => { closeRoom(); setCam(false); M = null; }, 1500); return; }
   let stopW = null;
   if (RM) { $(".ans", RM).hidden = true; $(".nxt", RM).hidden = true; stopW = waiting($(".rrec", RM), "Claude 正在写面试报告"); }
-  const r = await call("report", { school: rec.school, minutes: rec.minutes, panel: rec.panel, exam: rec.exam,
+  const r = await call("report", { school: rec.school, minutes: rec.minutes, panel: rec.panel, exam: rec.exam, style: rec.style,
     turns: rec.turns.map(({ role, text, who, dur, fillerTotal, kono }) => ({ role, text, who, dur, fillerTotal, kono })) });
   stopW?.();
   if (r.ok) rec.report = r.data;

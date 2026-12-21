@@ -1,6 +1,6 @@
 // 日语朗读：开着本地服务时用 Edge 神经语音（/api/tts，服务器缓存 mp3），否则（手机・线上版）用浏览器自带的日语朗读。
 // speak() 返回 Promise，读完（或被 stopSpeak 打断）时 resolve；同时只读一个。
-import { ENV, apiUrl, localProbe } from "./store.js?v=51173bffcb";
+import { ENV, apiUrl, localProbe } from "./store.js?v=0cb44e4993";
 
 let audio = null, token = 0, pending = null, cut = null; // pending：正在读的那一句的 resolve，打断时先 resolve，免得 await speak() 永远等着
 export const ttsKind = () => (ENV.api != null ? "edge" : "speechSynthesis" in window ? "browser" : "");

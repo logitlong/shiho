@@ -2,10 +2,10 @@
 //   #/sys/<科目>[/<节点>]   科目体系图：法律的 編・章・節 → 讲次 → 论点
 //   #/t/<论点id>            论点页：讲到它的讲次、条文、判例、和其他论点的关系
 // 数据：loadSystem()（tools/graph.mjs，条文 ↔ 讲次）、loadTopics()（tools/topics.mjs，论点网）
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=51173bffcb";
-import { loadSystem, loadTopics } from "./store.js?v=51173bffcb";
-import { linkLaws, SUBJECT_LAW, lectureLaw } from "./laws.js?v=51173bffcb";
-import { topicEvidence } from "./rank.js?v=51173bffcb";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=0cb44e4993";
+import { loadSystem, loadTopics, ENV } from "./store.js?v=0cb44e4993";
+import { linkLaws, SUBJECT_LAW, lectureLaw } from "./laws.js?v=0cb44e4993";
+import { topicEvidence } from "./rank.js?v=0cb44e4993";
 
 let X;
 export const initSystem = (ctx) => (X = ctx);
@@ -209,6 +209,7 @@ export async function viewTopic(id) {
           ${t.lectures.map((y) => lecLink(y.id, y.t, y.main ? "" : "minor")).join("")}</div>
         ${t.cases.length ? `<div class="tp-sec"><div class="lk-h">判例</div>${t.cases.map((c) => `<a class="case-chip" href="#/cases/all/${encodeURIComponent(c)}" title="在判例索引里找">${esc(c)}</a>`).join("")}</div>` : ""}
         ${t.cards.length ? `<div class="tp-sec"><div class="lk-h">论证卡片</div><span class="muted small">${t.cards.length} 张：</span>${[...new Set(t.cards.map((k) => k.split("#")[0]))].map((lid) => `<a class="link" href="#/l/${lid}//cards">第${LECTURE_BY_ID[lid]?.n}講的卡片</a>`).join("　")}</div>` : ""}
+        <div class="tp-sec" id="tpMishu" hidden></div>
       </div>
       <div class="tp-side">
         <div class="lk-h">和其他论点的关系</div>
@@ -219,4 +220,15 @@ export async function viewTopic(id) {
       </div>
     </div>`;
   linkLaws(app.querySelector(".tp-main"), law);
+  mishuRefs(t.id);
+}
+// 未修・教养里讲到这个论点的节（原文里字面出现了论点名）和你挂上这个论点的教养卡片；书只在本机，没开本机服务就不显示
+async function mishuRefs(tid) {
+  if (ENV.api == null) return;
+  let r; try { r = await (await fetch(`${ENV.api}/api/mishu/topic-refs/${tid}`)).json(); } catch { return; }
+  const el = document.getElementById("tpMishu"); if (!el || (!r.items?.length && !r.cards?.length)) return;
+  el.hidden = false;
+  el.innerHTML = `<div class="lk-h">未修・教养里讲到它<span class="muted small">原文里出现了论点名（字面匹配，写明命中的词）</span></div>
+    ${(r.cards || []).map((c) => `<a class="lchip" href="#/m/read/${c.bid}/${c.uid}" title="你挂上这个论点的${c.type === "method" ? "方法卡" : "论点卡"}"><span class="n">${c.type === "method" ? "方法卡" : "论点卡"}</span><span class="tt">${esc(c.name || "")}</span><span class="ts">${esc(c.book)}</span></a>`).join("")}
+    ${(r.items || []).map((x) => `<a class="lchip minor" href="#/m/read/${x.bid}/${x.uid}" title="命中：${esc(x.terms.join("・"))}"><span class="n">${esc(x.book)}</span><span class="tt">${esc(x.title)}</span><span class="ts">${esc(x.terms.join("・"))}</span></a>`).join("")}`;
 }

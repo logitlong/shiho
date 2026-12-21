@@ -7,10 +7,10 @@
 // 学习记录：S.study[讲id] = {stage, st:{say,read,out,quiz:true}, pos（①的位置）, opos（③的位置）, res:{步骤key:"good|partial|miss"},
 //                            ans:{key:{a, fb}}, qa:[{q,a,cites}], done, finished:"完成日期", listen:{n,last}}
 //           S.srev[讲id#步骤key] = {due, iv, n}  次日复习（答错・不全的提问，和所有日语输出）
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=51173bffcb";
-import { ENV, apiUrl, loadStudy, loadLecture, loadCore, studyGen, studyAhead, studyJobs } from "./store.js?v=51173bffcb";
-import { linkLaws, lectureLaw } from "./laws.js?v=51173bffcb";
-import { speak, stopSpeak, ttsKind, plain } from "./speak.js?v=51173bffcb";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=0cb44e4993";
+import { ENV, apiUrl, loadStudy, loadLecture, loadCore, studyGen, studyAhead, studyJobs } from "./store.js?v=0cb44e4993";
+import { linkLaws, lectureLaw } from "./laws.js?v=0cb44e4993";
+import { speak, stopSpeak, ttsKind, plain } from "./speak.js?v=0cb44e4993";
 
 let X; // app.js 传来的工具：app, $, esc, mdHtml, toast, pref, save, today, state
 export function initStudy(ctx) { X = ctx; }
