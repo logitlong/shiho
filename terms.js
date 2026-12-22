@@ -3,8 +3,8 @@
 //   复习：到期的术语每 10 个合成 1 条，一天最多 2 条（20 个），算在「每天最多 15 条 / 15 分钟」里，不另外加量。
 // 不判断哪个术语重要：全部列出来，由学习者自己点。释义和读音来自讲次脚本（terms）。
 // 记录：S.srev["讲id#t:术语"] = {ja, yomi, zh, note, ex, due, iv, n}；S.study[讲id].tk = [认识的术语…]
-import { speak } from "./speak.js?v=91266aca0f";
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=91266aca0f";
+import { speak } from "./speak.js?v=cd7ec33418";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=cd7ec33418";
 
 let X;
 export function initTerms(ctx) { X = ctx; }

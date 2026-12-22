@@ -2,9 +2,9 @@
 // → ③ 思维训练（抓主张・论证地图・思考题・日语要旨）→ ④ 收获（论点卡/方法卡・可借用的表达・相关真题）。
 // 学习包由 tools/mishu-read-gen.mjs 生成（原文按句号由程序从原著取，Gemini 交叉核对）；只超前 3 节滚动续杯（服务端每天最多自动 3 节），
 // 「⚡ 立即生成」插队。读音来自本机词典（tools/mishu-ja.mjs）。卡片存 data/mishu/sync/cards/（随 git 同步）；生词・表达・卡片进 mrev。
-import { linkLaws } from "./laws.js?v=91266aca0f";
-import { speak, stopSpeak } from "./speak.js?v=91266aca0f";
-import { sxHtml } from "./jatext.js?v=91266aca0f"; // 一句的成分拆解画法（和法律课文共用）
+import { linkLaws } from "./laws.js?v=cd7ec33418";
+import { speak, stopSpeak } from "./speak.js?v=cd7ec33418";
+import { sxHtml } from "./jatext.js?v=cd7ec33418"; // 一句的成分拆解画法（和法律课文共用）
 
 let X, H;
 export function initMishuRead(ctx, h) { X = ctx; H = h; }
@@ -276,7 +276,7 @@ async function viewUnit(bid, uid, fromGo) {
     return `<div class="m-pop-h"><span class="m-pop-w" lang="ja">${esc(sf)}</span><span class="m-pop-y">${HAS_KANJI.test(sf) ? esc(y || "") : ""}</span>${b !== sf ? `<span class="muted small">辞书形 <span lang="ja">${esc(b)}</span></span>` : ""}</div>
       ${mean}${v ? `<div class="m-pop-kw"><b>本节关键词</b> ${esc(v.zh)}${v.note ? `：${esc(v.note)}` : ""}</div>` : ""}
       <div class="st-btns"><button data-pw-say>▶ 读</button><button data-pw-add class="${mine ? "on" : "act"}">${mine ? "✓ 在生词本里" : "＋ 生词本"}</button><button data-pw-sent>这一句：中文・拆解</button></div>
-      <div class="muted small">读音来自本机词典；意思是 AI 按本节语境给的（Sonnet 5.5）。</div>`;
+      <div class="muted small">读音来自本机词典；意思是 AI 按本节语境给的。</div>`;
   };
   function refreshPop() { if (pop && popWord) { pop.innerHTML = popHtml(popWord); bindPop(); } }
   function bindPop() {

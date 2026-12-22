@@ -2,10 +2,10 @@
 //   ① 句号溯源解剖伴读（tools/mishu-essay-gen.mjs：Opus 生成 + Gemini Neon 复核；课题文被著作权遮蔽的只解剖设问・出典・趣旨）+ Edge TTS
 //   ② 控字要約批改（/api/mishu/essay-summary）
 //   ③ 4 格骨架 + CBT 字数计 / 手写拍照上传（/api/mishu/essay-answer）
-//   ④ GRADERS 并行 6 维批改（Claude Opus 5.5 high + Gemini Neon high），自动抽 ≤3 条表达改写卡进 mrev
+//   ④ GRADERS 并行 6 维批改（Claude Opus high + Gemini Neon high），自动抽 ≤3 条表达改写卡进 mrev
 // 真题伴读每周 1–2 道（服务端也有上限），不批量生成。
-import { speak, stopSpeak } from "./speak.js?v=91266aca0f";
-import { linkLaws } from "./laws.js?v=91266aca0f";
+import { speak, stopSpeak } from "./speak.js?v=cd7ec33418";
+import { linkLaws } from "./laws.js?v=cd7ec33418";
 
 let X, H;
 export function initMishuEssay(ctx, h) { X = ctx; H = h; }
@@ -128,7 +128,7 @@ async function viewOne(eid, fromGo) {
     };
     setTimeout(upgrade, 0);
     if (!G) {
-      body.innerHTML = `${raw}<div class="st"><b>这道题还没有解剖伴读。</b><div class="muted small">生成约 5–15 分钟（Opus 5.5 high 生成 + Gemini Neon high 逐项复核）。每周 1–2 道。</div>
+      body.innerHTML = `${raw}<div class="st"><b>这道题还没有解剖伴读。</b><div class="muted small">生成约 5–15 分钟（Opus 生成 + Gemini 逐项复核）。每周 1–2 道。</div>
         <div class="st-btns"><button class="act" data-gen>生成伴读</button><label class="small"><input type="checkbox" id="meForce"> 本周已满也仍然生成</label></div><div class="slot"></div></div>`;
       body.querySelector("[data-gen]").onclick = async (e) => {
         e.target.disabled = true; e.target.textContent = "生成中…（可以离开页面）";
@@ -240,7 +240,7 @@ async function viewOne(eid, fromGo) {
     if (!list.length) { body.innerHTML = `<div class="st">还没有交过答案。<div class="st-btns"><button class="act" data-tab-w>去第 ③ 阶作答 →</button></div></div>`; body.querySelector("[data-tab-w]").onclick = () => render(2); return; }
     const sel = X.pref.get(`messay.aid.${eid}`, list[0].id);
     const A = await H.api(`/api/mishu/essay-answer/${list.some((x) => x.id === sel) ? sel : list[0].id}`);
-    const G6 = (g, k) => `<div class="m-grade"><h4>${k === "claude" ? "Claude Opus 5.5" : "Gemini Neon"} · <b>${g.score ?? "?"}</b> 分 ${esc(g.grade || "")}</h4>
+    const G6 = (g, k) => `<div class="m-grade"><h4>${k === "claude" ? "Claude Opus" : "Gemini"} · <b>${g.score ?? "?"}</b> 分 ${esc(g.grade || "")}</h4>
       <table class="m-rub">${(g.rubric || []).map((r) => `<tr><td lang="ja">${esc(r.k)}</td><td>${"●".repeat(+r.s || 0)}${"○".repeat(Math.max(0, 5 - (+r.s || 0)))}</td><td>${esc(r.c)}</td></tr>`).join("")}</table>
       ${g.good?.length ? `<div class="small"><b>好</b> ${g.good.map(esc).join(" / ")}</div>` : ""}${g.bad?.length ? `<div class="small"><b>问题</b> ${g.bad.map(esc).join(" / ")}</div>` : ""}
       ${g.rewrites?.length ? `<div class="small"><b>表达改写（已进复习）</b>${g.rewrites.map((r) => `<div class="m-rw"><span lang="ja" class="del">${esc(r.quote)}</span> → <span lang="ja">${esc(r.better)}</span><div class="muted">${esc(r.zh || "")}</div></div>`).join("")}</div>` : ""}
@@ -254,7 +254,7 @@ async function viewOne(eid, fromGo) {
       ${A.mode === "hand" ? `<div class="m-thumbs">${A.images.map((f) => `<img src="${H.url(`/api/mishu/essay-img/${f}`)}">`).join("")}</div>` : `<details><summary class="small">我的答案（${cnt(A.text)} 字）</summary><div lang="ja" class="m-raw">${esc(A.text).replace(/\n/g, "<br>")}</div></details>`}
       ${A.memo ? `<div class="muted small">骨架：${esc(A.memo).replace(/\n/g, " ／ ")}</div>` : ""}
       ${A.grading ? `<div class="tc-warn">批改中（${(A.gradingWho || []).join(" + ")}），约 2–5 分钟，会自动刷新…</div>`
-        : `<div class="st-btns"><label><input type="checkbox" data-ai="claude" checked> Claude Opus 5.5 high</label><label><input type="checkbox" data-ai="gemini" checked> Gemini Neon high</label><button class="act" data-grade>${A.grades ? "重新批改" : "开始批改"}</button></div>`}
+        : `<div class="st-btns"><label><input type="checkbox" data-ai="claude" checked> Claude Opus</label><label><input type="checkbox" data-ai="gemini" checked> Gemini</label><button class="act" data-grade>${A.grades ? "重新批改" : "开始批改"}</button></div>`}
       ${A.gradeError ? `<div class="tc-warn">${esc(A.gradeError)}</div>` : ""}${Object.values(A.gradeErrors || {}).map((x) => `<div class="tc-warn small">${esc(x)}</div>`).join("")}</div>
       <div class="m-grades">${Object.entries(A.grades || {}).map(([k, g]) => G6(g, k)).join("")}</div>
       <div class="st-btns">${A.grades ? `<button class="act" data-fin>这道题 4 阶完成 ✓</button>` : ""}${fromGo ? `<a class="link" href="#/m/go">继续今天 →</a>` : ""}</div>`;

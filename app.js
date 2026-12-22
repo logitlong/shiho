@@ -1,19 +1,20 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=91266aca0f";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=91266aca0f";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=cd7ec33418";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=cd7ec33418";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=91266aca0f";
-import { viewExam } from "./exam.js?v=91266aca0f";
-import { recent, suggestMin } from "./pace.js?v=91266aca0f";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=91266aca0f";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=91266aca0f";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=91266aca0f";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=91266aca0f";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext, queue } from "./today.js?v=91266aca0f";
-import { initJa } from "./jatext.js?v=91266aca0f";
-import { initTerms } from "./terms.js?v=91266aca0f";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=91266aca0f";
-import { initCases, viewCases } from "./cases.js?v=91266aca0f";
-import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=91266aca0f"; // 法科大学院・未修模块（#/m…）
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=cd7ec33418";
+import { viewExam } from "./exam.js?v=cd7ec33418";
+import { recent, suggestMin } from "./pace.js?v=cd7ec33418";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=cd7ec33418";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=cd7ec33418";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=cd7ec33418";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=cd7ec33418";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext, queue } from "./today.js?v=cd7ec33418";
+import { initJa } from "./jatext.js?v=cd7ec33418";
+import { initTerms } from "./terms.js?v=cd7ec33418";
+import { initModels, modelSection, modelNotice } from "./models.js?v=cd7ec33418";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=cd7ec33418";
+import { initCases, viewCases } from "./cases.js?v=cd7ec33418";
+import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=cd7ec33418"; // 法科大学院・未修模块（#/m…）
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -238,6 +239,7 @@ const subjStat = (s) => {
 const hrs = (sec) => (sec / 3600).toFixed(sec < 36000 ? 1 : 0);
 
 function viewHome() {
+  setTimeout(modelNotice, 0); // Gemini 出了新系列时提醒
   const last = Object.entries(S.lectures).filter(([id, v]) => v.at && LECTURE_BY_ID[id]).sort((a, b) => b[1].at - a[1].at)[0];
   const ll = last && LECTURE_BY_ID[last[0]];
   // 上次那一讲看完了的话，推荐同一科目的下一讲
@@ -1279,6 +1281,7 @@ function viewSync() {
       <tr><th>同步</th><td>${esc(syncTip())} ${c ? `<button class="act" id="syncNow">立即同步</button>` : ""}</td></tr>
       <tr><th>学习记录</th><td>看过 ${lec.length} 讲（学完 ${done}）· 论证练过 ${cards} 张 · ○× 做过 ${quiz} 题 · 学习 ${Object.keys(S.days).length} 天</td></tr>
     </table>
+    <div class="section-t">AI 模型</div><div id="mdSec"></div>
     <div class="section-t">GitHub 令牌</div>
     <p class="small muted">填一次，这台设备就能读取字幕和笔记（私有仓库 logitlong/shiho-study），学习记录在所有设备之间自动同步。<br>
       令牌在 GitHub → Settings → Developer settings → Fine-grained tokens 生成：Repository access 选 <b>shiho-study</b>，Permissions → Contents 选 <b>Read and write</b>。宅建用的令牌也可以编辑一下，把这个仓库加进去。</p>
@@ -1294,6 +1297,7 @@ function viewSync() {
       <td class="num">看过 ${b.lec} 讲 · 学完 ${b.done} · 论证 ${b.cards} · ○× ${b.quiz}</td>
       <td class="num"><button class="danger" data-reset="${s.id}">重置${s.title}</button></td></tr>`; }).join("")}
       <tr><td class="nm2"><b>全部</b></td><td></td><td class="num"><button class="danger" data-reset="">全部重置</button></td></tr></table>`;
+  modelSection($("#mdSec"));
   $("#ghSave").onclick = async () => {
     const token = $("#ghToken").value.trim();
     if (!token) return ($("#ghMsg").textContent = "请先填写令牌");
@@ -1377,6 +1381,7 @@ initPages(ctx);
 initCases(ctx);
 initJa(ctx);
 initTerms(ctx);
+initModels(ctx);
 initStudy(ctx);
 initToday(ctx);
 bindModeBtn();

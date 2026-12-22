@@ -4,7 +4,7 @@
 // 数据来源：S.study[讲id].ms（这一讲在 AI 模式里实际花的秒数，study.js 记）、S.days[日期]（全站学习秒数）、
 //           S.flow["d:日期"].ls（当天花在主线新课上的秒数）、S.mflow["m:d:日期"].sec（当天花在未修上的秒数）。
 // 纯函数，不改学习记录。
-import { LECTURE_BY_ID } from "./toc.js?v=91266aca0f";
+import { LECTURE_BY_ID } from "./toc.js?v=cd7ec33418";
 
 export const K0 = 2.6;      // 视频 1 分钟 ≈ 学 2.6 分钟（中文讲解・提问・日文笔记精读・日语输出・○× 按内容量粗估）
 const W0 = 3 * 38 * 60;     // 起点的分量 = 3 讲视频：学完 3 讲以后主要看你自己的速度

@@ -5,8 +5,8 @@
 // 每篇真题第一次用到时，服务器整理一次段落・句子・设问（/api/mishu/train-src/<eid>，AI 只给行号）；批改 /api/mishu/train-check 只对照课题文（L3/L4 加学校公表的出题趣旨）。
 // 过关标准（同一级 3 次 ✓ 升级，可手动跳级）是本站的练习设计，不是学校标准。
 // 记录：mflow["m:train"] = {level, pass:{1:n,…}}；mflow["m:start"] = {date}；每次作答 messay["m:t:<L>:<eid>[#段/范围/设问]"] = {text, claim, verdict, fb, at}
-import { speak, stopSpeak } from "./speak.js?v=91266aca0f";
-import { dress, jaText, furiBar, sentX, sxHtml } from "./jatext.js?v=91266aca0f";
+import { speak, stopSpeak } from "./speak.js?v=cd7ec33418";
+import { dress, jaText, furiBar, sentX, sxHtml } from "./jatext.js?v=cd7ec33418";
 
 let X, H;
 export function initMishuTrain(ctx, h) { X = ctx; H = h; }

@@ -3,8 +3,8 @@
 // 读音：本机词典 + 讲义脚本里已核对的术语读音（/api/ja/ruby，不用 AI）。释义：先用讲义脚本的术语表，没有再按这一段的语境让 AI 给（/api/ja/gloss，按需、有缓存）。
 // 朗读时一律用 jaText(el) 取文字（去掉假名），不要直接用 textContent，不然会把假名也读出来。
 // 要开着本地服务；没开时原文照常显示，只是没有假名和点词。
-import { ENV, apiUrl } from "./store.js?v=91266aca0f";
-import { speak } from "./speak.js?v=91266aca0f";
+import { ENV, apiUrl } from "./store.js?v=cd7ec33418";
+import { speak } from "./speak.js?v=cd7ec33418";
 
 let X;
 export const FURI = [["all", "全部"], ["mine", "只标复习词"], ["off", "关"]];

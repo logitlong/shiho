@@ -6,9 +6,9 @@
 //   落后・超前・预计学完日变了・总规划和开着的科目对不上 → 自动让 AI 修正（每天最多一次），总规划改之前的版本留着，可以一键换回。
 // 顺序只有一个来源：AI 模式的主线队列（today.js queue()，data/index/core.json 的科目顺序和入门地基）。AI 排的「看新课」由程序按队列顺序对号入座。
 // AI 模式首页不显示「今天」这一层：今天做什么由「▶ 开始今天」直接推。
-import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=91266aca0f";
-import { ENV, apiUrl } from "./store.js?v=91266aca0f";
-import { speed, estMin, recent, forecast, needPerDay, hm } from "./pace.js?v=91266aca0f";
+import { SUBJECTS, LECTURES, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=cd7ec33418";
+import { ENV, apiUrl } from "./store.js?v=cd7ec33418";
+import { speed, estMin, recent, forecast, needPerDay, hm } from "./pace.js?v=cd7ec33418";
 
 let X; // app.js 传进来：$, esc, save, today, state(), cfg(), dueCards(), refresh()
 export const initPlan = (ctx) => (X = ctx);

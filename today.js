@@ -7,15 +7,16 @@
 //   4. 周日：筑波真题解剖伴读（tools/kakomon-gen.mjs 生成）
 // 记录：S.flow.cfg.subj[科目] = {on, tier, perDay（0/没有 = 自动：按真实学习记录的节奏）}（旧的 cfg.tier / cfg.perDay 只用来给民法当初始值）；S.flow["d:日期"] = {rev:已复习条数, ms:复习用时}；S.flow["kg:题id"] = {done:日期}
 //       讲次的完成在 S.study[讲id].finished（study.js），复听在 S.study[讲id].listen
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=91266aca0f";
-import { ENV, loadCore, loadLecture, loadStudy, loadKakomonGuides, loadKakomonGuide, studyAhead, studyJobs } from "./store.js?v=91266aca0f";
-import { genState, flat, srev, rec, stepHtml, check, quotesHtml, fixHtml, bindPip, pipClose, pipOpen, addDays, ts, lectureFinish, openAt } from "./study.js?v=91266aca0f";
-import { dress, jaText } from "./jatext.js?v=91266aca0f";
-import { dueTerms, isTerm, reviewGroup, termFrom, bookOf, GROUP, MAX_GROUPS } from "./terms.js?v=91266aca0f";
-import { linkLaws, lectureLaw, SUBJECT_LAW } from "./laws.js?v=91266aca0f";
-import { speak, stopSpeak } from "./speak.js?v=91266aca0f";
-import { speed, leftMin, recent, forecast, needPerDay, suggestMin, hm } from "./pace.js?v=91266aca0f";
-import { planHtml, bindPlan } from "./plan.js?v=91266aca0f";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=cd7ec33418";
+import { modelNotice } from "./models.js?v=cd7ec33418";
+import { ENV, loadCore, loadLecture, loadStudy, loadKakomonGuides, loadKakomonGuide, studyAhead, studyJobs } from "./store.js?v=cd7ec33418";
+import { genState, flat, srev, rec, stepHtml, check, quotesHtml, fixHtml, bindPip, pipClose, pipOpen, addDays, ts, lectureFinish, openAt } from "./study.js?v=cd7ec33418";
+import { dress, jaText } from "./jatext.js?v=cd7ec33418";
+import { dueTerms, isTerm, reviewGroup, termFrom, bookOf, GROUP, MAX_GROUPS } from "./terms.js?v=cd7ec33418";
+import { linkLaws, lectureLaw, SUBJECT_LAW } from "./laws.js?v=cd7ec33418";
+import { speak, stopSpeak } from "./speak.js?v=cd7ec33418";
+import { speed, leftMin, recent, forecast, needPerDay, suggestMin, hm } from "./pace.js?v=cd7ec33418";
+import { planHtml, bindPlan } from "./plan.js?v=cd7ec33418";
 
 let X;
 export function initToday(ctx) { X = ctx; }
@@ -201,6 +202,7 @@ export async function viewToday() {
       <div class="muted small">每周日自动排进今天的队列（每周 1–2 题，按需生成）。</div>
     </section></div>`;
   bindPlan();
+  modelNotice(); // Gemini 出了新系列时提醒
   const bindSet = (attr, key) => app.querySelectorAll(`[${attr}]`).forEach((b) => (b.onclick = () => { const [sj, v] = b.getAttribute(attr).split(":"); setSubj(q.C, sj, { [key]: key === "on" ? v === "1" : +v }); viewToday(); }));
   bindSet("data-on", "on"); bindSet("data-tset", "tier"); bindSet("data-pset", "perDay");
   // 自动续杯：开着的科目往后 3 讲有缺口就静默排队（开科・换档后也会重画到这里）；正在生成的显示「后台生成中…」，生成完刷新
