@@ -1,11 +1,12 @@
 // 未修・面接练习（#/m/iv…）：照 ../面接练习 的结构做，专门针对法科大学院（法学未修者コース）的面接・口述。
-//   #/m/iv[/practice[/<qid>]]  单题练习：只放题目声音（Edge 神经语音，点了才显示字幕）→ 3 秒想结论 → 录音（Chrome 语音识别，保留この/えっと）
+//   #/m/iv[/practice[/<qid>]]  单题练习：按听力台阶放题目声音（① 慢速＋字幕 → ② 慢速 → ③ 常速；Edge 神经语音）→ 3 秒想结论 → 录音（Chrome 语音识别，保留この/えっと）
 //                              → 转写标出填充词和错词 → AI 点评（拆 3 份并行，先好先显示）→ 再说一遍对比
 //   #/m/iv/mock                模拟面试会议室：面试官说完自动录音，停顿自动结束，附和一句再问下一个（含 AI 追问）→ 报告
 //   #/m/iv/bank|docs|words|history   题库（每题带官方出处）・我的书类・错词表・记录（「この」每分钟曲线）
 // 数据：个人内容（转写・记录・错词表・书类）全在服务器 data/mishu/local/（不进 git）；前端只在 mprep["m:iv:stat"] 记一个小摘要。
 // 红线：种子题只来自 schools.json 官方原文（服务器逐字核对出处）；示范回答只用自己书类里的事实，没有就占位；不自创假想事案。
-import { stopSpeak } from "./speak.js?v=0cb44e4993";
+import { stopSpeak } from "./speak.js?v=91266aca0f";
+import { dress } from "./jatext.js?v=91266aca0f";
 
 let X, H;
 export function initMishuIv(ctx, h) { X = ctx; H = h; }
@@ -261,6 +262,19 @@ function playTTS(text, voice, rate = 0, btn) {
     btn?.classList.add("playing");
     a.play().catch(() => done(false)); // 浏览器不让自动播放：等用户点喇叭
   });
+}
+// ---------- 听力台阶（听力弱的人不能一上来就「常速、无字幕」）：① 慢速＋字幕 → ② 慢速、先不看字幕 → ③ 常速、先不看字幕 ----------
+//   每题听完自己按「听懂了 / 没听懂」；同一级连续 HEAR_UP 次听懂 → 升一级，连续 2 次没听懂 → 降一级。只升降语速和字幕，不影响评分。
+//   次数是本站的练习设计，不是学校标准。记录：mprep["m:iv:hear"] = {step, ok, ng}
+const HEAR = { 1: ["① 慢速 ＋ 字幕", -30, true], 2: ["② 慢速，先不看字幕", -20, false], 3: ["③ 常速，先不看字幕", 0, false] };
+const HEAR_UP = 4;
+const hear = () => (H.coll("mprep")["m:iv:hear"] ||= { step: 1, ok: 0, ng: 0 });
+function heard(good) {
+  const h = hear(), from = h.step;
+  if (good) { h.ok = (h.ok || 0) + 1; h.ng = 0; if (h.ok >= HEAR_UP && h.step < 3) { h.step++; h.ok = 0; } }
+  else { h.ng = (h.ng || 0) + 1; h.ok = 0; if (h.ng >= 2 && h.step > 1) { h.step--; h.ng = 0; } }
+  X.save();
+  return h.step - from;
 }
 const prefetch = (text, voice, rate = 0) => fetch(ttsUrl(text, voice, rate)).catch(() => {});
 
@@ -590,7 +604,7 @@ async function viewPractice(box, qid) {
       <select id="iv-cat"><option value="">全部（${B.questions.length} 题）</option>${cats.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
       <button class="b" id="iv-nextq">换一题</button>
       <label>声音 <select id="iv-voice">${Object.entries(VOICES).map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}<option value="random">随机</option></select></label>
-      <label>语速 <select id="iv-rate"><option value="-15">慢</option><option value="0">正常</option><option value="10">快</option></select></label>
+      <label>听力台阶 <select id="iv-hear">${Object.entries(HEAR).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join("")}</select></label>
       <label>时间 <select id="iv-limit"><option value="60">限时 60 秒</option><option value="90">限时 90 秒</option><option value="120">限时 120 秒</option><option value="0">不限时</option></select></label>
       <label><input type="checkbox" id="iv-typed" ${SR || whisperOn() ? "" : "checked"}> 打字回答</label>
     </div>
@@ -598,13 +612,16 @@ async function viewPractice(box, qid) {
       <div class="grow"><div class="eyebrow">面试官的问题</div><span id="iv-qhint" class="hint">面试官在提问，请听…</span></div>
       <button class="b" id="iv-subbtn">显示字幕</button></div>
       <div id="iv-subs" class="iv-subs" hidden><div><span class="iv-tag" id="iv-qcat"></span></div><div class="qt" id="iv-qtext" lang="ja"></div><div class="iv-srcline" id="iv-qsrc"></div></div>
+      <div class="ivrow" id="iv-heard"></div>
       <div class="hint" style="margin-top:8px">${D0.length ? `面试官和点评会参照你的书类：${D0.map((d) => `《${esc(d.title)}》`).join("")}` : `还没有登记书类：示范回答里你的经历会用「（ここにあなたの経験）」占位。<a class="link" href="#/m/prep/doc">去「书类」写 →</a>`}</div></div>
     <div class="iv-stage"><button class="b pri big" id="iv-start">开始回答</button><div id="iv-rec"></div></div>
     <div id="iv-result" hidden></div>`;
-  for (const [id, k, d] of [["iv-voice", "ivVoice", "ja-JP-KeitaNeural"], ["iv-rate", "ivRate", "0"], ["iv-limit", "ivLimit", "90"]]) {
+  for (const [id, k, d] of [["iv-voice", "ivVoice", "ja-JP-KeitaNeural"], ["iv-limit", "ivLimit", "90"]]) {
     $("#" + id).value = pref(k, d);
     $("#" + id).onchange = () => { setPref(k, $("#" + id).value); if (id !== "iv-limit" && cur) { cur._voice = null; playQ(); } };
   }
+  $("#iv-hear").value = hear().step;
+  $("#iv-hear").onchange = () => { Object.assign(hear(), { step: +$("#iv-hear").value, ok: 0, ng: 0 }); X.save(); if (cur) { setSubs(HEAR[hear().step][2]); playQ(); } };
   $("#iv-cat").value = cats.includes(pref("ivCat", "")) ? pref("ivCat", "") : "";
   $("#iv-cat").onchange = () => { setPref("ivCat", $("#iv-cat").value); pick(); };
   $("#iv-nextq").onclick = pick;
@@ -626,15 +643,28 @@ const qVoice = () => (cur._voice ||= $("#iv-voice").value === "random" ? (Math.r
 async function playQ() {
   if (!cur) return;
   $("#iv-qhint").textContent = "面试官在提问，请听…";
-  const ok = await playTTS(cur.q, qVoice(), +$("#iv-rate").value, $("#iv-play"));
+  const ok = await playTTS(cur.q, qVoice(), HEAR[hear().step][1], $("#iv-play"));
   const h = $("#iv-qhint"); if (h) h.textContent = ok ? "点左边的喇叭可以再听一次" : "声音没有自动播放：题目先用字幕显示，点左边的喇叭可以听";
   if (!ok) setSubs(true); // 没声音时不能让页面看起来是空的
+}
+// 听完自己判断；没听懂就给字幕、再慢速放一遍，这题照样可以练着答
+function drawHeard() {
+  const el = $("#iv-heard"); if (!el) return;
+  const h = hear();
+  el.innerHTML = `<button class="b" data-h="1">${h.step === 1 ? "不看字幕也能听懂" : "听懂了"}</button><button class="b" data-h="0">没听懂${h.step === 1 ? "，要看字幕" : "，看字幕"}</button>
+    <span class="hint">${h.step < 3 ? `连续 ${HEAR_UP} 题听懂 → 升到${HEAR[h.step + 1][0]}（现在 ${h.ok || 0}/${HEAR_UP}）` : "已经是考场的听法"}</span>`;
+  el.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => {
+    const good = b.dataset.h === "1", d = heard(good), s = hear().step;
+    if ($("#iv-hear")) $("#iv-hear").value = s;
+    el.innerHTML = `<span class="hint">${good ? "✓ 记下了。" : "字幕打开了，点词可以看读音和意思；再听一遍慢速，对着字幕找没听出来的地方。"}${d > 0 ? `<b>从下一题起升到 ${HEAR[s][0]}</b>` : d < 0 ? `连着没听懂，从下一题起退回 ${HEAR[s][0]}` : ""}</span>`;
+    if (!good) { setSubs(true); playTTS(cur.q, qVoice(), -30, $("#iv-play")); }
+  }));
 }
 function showQ(q) {
   cur = q; attempts = [];
   history.replaceState(null, "", `#/m/iv/practice/${q.id}`);
-  setSubs(false);
-  $("#iv-qcat").textContent = q.cat; $("#iv-qtext").textContent = q.q; $("#iv-qsrc").innerHTML = srcLine(q);
+  setSubs(HEAR[hear().step][2]); drawHeard();
+  $("#iv-qcat").textContent = q.cat; $("#iv-qtext").innerHTML = `<div>${esc(q.q)}</div>`; dress($("#iv-qtext").children, { title: "面接の質問", book: H.wordBook }); $("#iv-qsrc").innerHTML = srcLine(q);
   $("#iv-result").hidden = true; $("#iv-result").innerHTML = "";
   $("#iv-start").hidden = false;
   playQ();
@@ -790,12 +820,15 @@ async function viewMock(box) {
       <div class="field"><span>模式</span><div class="radio">
         <label><input type="radio" name="mk-mode" value="full" checked> <b>完整面试</b><small>中途不点评，结束出报告</small></label>
         <label><input type="radio" name="mk-mode" value="step"> <b>逐题模式</b><small>每答完一题马上点评</small></label></div></div>
+      <label class="field"><span>面试官的语速</span><select id="mk-rate"><option value="-30">慢（0.7×）</option><option value="-15">稍慢（0.85×）</option><option value="0">常速，和真实面试一样</option></select></label>
       <label class="chk"><input type="checkbox" id="mk-cc"> 显示面试官的字幕（不勾 = 只听声音，和真实面试一样）</label>
+      <p class="hint">语速和字幕按你在「单题练习」的听力台阶（现在：${HEAR[hear().step][0]}）先选好了，可以改。</p>
       <label class="chk"><input type="checkbox" id="mk-typed" ${SR || whisperOn() ? "" : "checked"}> 打字回答${SR || whisperOn() ? "（没有麦克风时用）" : "（这个浏览器没有语音识别、本机 Whisper 也没开，请用 Chrome）"}</label>
       <div class="ivrow"><button class="b pri big" id="mk-start">开始面试</button></div>
       <p class="hint">面试官说完就直接开始录音；你说完停下来，面试官先附和一句再接着问。随时按<b>空格键</b>结束这次回答。声音：主査 Keita（男）、副査 Nanami（女）。</p>
     </div></div><div id="iv-report"></div>`;
   $("#mk-panel").value = pref("ivPanel", "2");
+  $("#mk-rate").value = { 1: "-30", 2: "-15", 3: "0" }[hear().step]; $("#mk-cc").checked = HEAR[hear().step][2];
   const styleOf = () => $("input[name=mk-style]:checked").value;
   // 读文口述只能用公开了课题文的题（著作权遮蔽的只有设问和出处，读不了）
   const onStyle = () => {
@@ -815,7 +848,7 @@ async function viewMock(box) {
     const eid = $("#mk-exam")?.value;
     if (eid) { const r = await call(`exam/${eid}`); if (r.ok) exam = r; else return alert(r.error); }
     const o = { panel: +$("#mk-panel").value, minutes: +$("#mk-min").value, silence: +$("#mk-sil").value,
-      mode: $("input[name=mk-mode]:checked").value, cc: $("#mk-cc").checked, typed, exam, style, canSee: style !== "read" || $("#mk-see").checked };
+      mode: $("input[name=mk-mode]:checked").value, cc: $("#mk-cc").checked, rate: +$("#mk-rate").value, typed, exam, style, canSee: style !== "read" || $("#mk-see").checked };
     if (style === "read") o.memo = await readPhase(box, exam, +$("#mk-readmin").value);
     if (o.memo === ABORT) return viewMock(box);
     startMock(o);
@@ -846,7 +879,7 @@ function startMock(o) {
   const s = schoolObj();
   M = { id: newId("iv"), type: "interview", date: new Date().toISOString(), school: sid, schoolName: s.name, ...o, turns: [], t0: Date.now(), done: false, lastSay: "", lastWho: "A" };
   openRoom();
-  for (const x of [...ACKS, SORRY]) for (const w of o.panel === 2 ? ["A", "B"] : ["A"]) prefetch(x, WHO[w][2]);
+  for (const x of [...ACKS, SORRY]) for (const w of o.panel === 2 ? ["A", "B"] : ["A"]) prefetch(x, WHO[w][2], o.rate || 0);
   mNext();
 }
 function openRoom() {
@@ -910,7 +943,7 @@ async function mSpeak(text, who = "A", btn) {
   setCaption(text);
   const tile = $(`.tile[data-w="${who}"]`, RM) || $(`.tile[data-w="A"]`, RM);
   tile.classList.add("speaking");
-  const ok = await playTTS(text, WHO[who]?.[2] || WHO.A[2], 0, btn);
+  const ok = await playTTS(text, WHO[who]?.[2] || WHO.A[2], M.rate || 0, btn);
   tile?.classList.remove("speaking");
   return ok;
 }

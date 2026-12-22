@@ -276,7 +276,7 @@ export function merge(a, b) {
   for (const [d, n] of Object.entries(b.days)) out.days[d] = Math.max(out.days[d] || 0, n);
   // AI 学习规划（总规划 / 本月 / 本周 / 今天）各层取新的；调整记录合起来
   const pa = a.aiPlan || {}, pb = b.aiPlan || {}, ap = {};
-  for (const k of ["master", "month", "week", "day", "pendingMaster"]) { const x = pa[k], y = pb[k]; const v = (y?.t || 0) > (x?.t || 0) ? y : x; if (v && !(R && (v.t || 0) <= R)) ap[k] = v; }
+  for (const k of ["master", "month", "week", "day", "pendingMaster", "prevMaster"]) { const x = pa[k], y = pb[k]; const v = (y?.t || 0) > (x?.t || 0) ? y : x; if (v && !(R && (v.t || 0) <= R)) ap[k] = v; }
   if (ap.pendingMaster && (ap.master?.t || 0) > ap.pendingMaster.t) delete ap.pendingMaster; // 别的设备已经重做 / 采用了
   const ch = new Map(); for (const c of [...(pa.changes || []), ...(pb.changes || [])]) ch.set(c.t, c);
   if (ch.size) ap.changes = [...ch.values()].sort((x, y) => x.t - y.t).slice(-50);

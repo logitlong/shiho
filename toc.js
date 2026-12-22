@@ -4,7 +4,7 @@
 // 讲次 id：<科目id>-<三位讲次>，例如 kenpo-001。录入后不要改，学习记录按 id 存。
 // 入试科目：筑波大学法科大学院 既修者 = 憲法・民法・刑法・民訴・刑訴
 // 行政法・会社法・商法：司法考试論文式要考（入试不考），2026-12 加入
-import { KENPO, MINPO, KAZOKU, KEIHO, MINSO, KEISO, GYOSEI, KAISHA, SHOHO } from "./lectures.js?v=0cb44e4993";
+import { KENPO, MINPO, KAZOKU, KEIHO, MINSO, KEISO, GYOSEI, KAISHA, SHOHO } from "./lectures.js?v=91266aca0f";
 
 export const SUBJECTS = [
   { id: "kenpo", title: "憲法", zh: "宪法", playlist: "PL_VnGGDz34KSesY7KqjmNiIR3xatmU09F", raw: KENPO },
@@ -26,7 +26,9 @@ for (const s of SUBJECTS) {
   s.dur = s.lectures.reduce((a, l) => a + l.dur, 0);
 }
 // 入试科目（首页的每日目标、「入试科目」只算这些）
-export const NYUSHI_SUBJECTS = SUBJECTS.filter((s) => s.nyushi !== false);
+// 入试 6 科的学习顺序：全站只有这一份（主线队列 core.json・传统首页・AI 学习规划・学习指引都用它）
+export const CORE_ORDER = ["minpo", "kazoku", "keiho", "kenpo", "minso", "keiso"];
+export const NYUSHI_SUBJECTS = SUBJECTS.filter((s) => s.nyushi !== false).sort((a, b) => CORE_ORDER.indexOf(a.id) - CORE_ORDER.indexOf(b.id));
 export const LECTURES = SUBJECTS.flatMap((s) => s.lectures);
 export const LECTURE_BY_ID = Object.fromEntries(LECTURES.map((l) => [l.id, l]));
 export const SUBJECT_BY_ID = Object.fromEntries(SUBJECTS.map((s) => [s.id, s]));

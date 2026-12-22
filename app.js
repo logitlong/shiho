@@ -1,16 +1,19 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=0cb44e4993";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=0cb44e4993";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=91266aca0f";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=91266aca0f";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=0cb44e4993";
-import { viewExam } from "./exam.js?v=0cb44e4993";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=0cb44e4993";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=0cb44e4993";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=0cb44e4993";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=0cb44e4993";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext } from "./today.js?v=0cb44e4993";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=0cb44e4993";
-import { initCases, viewCases } from "./cases.js?v=0cb44e4993";
-import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=0cb44e4993"; // 法科大学院・未修模块（#/m…）
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=91266aca0f";
+import { viewExam } from "./exam.js?v=91266aca0f";
+import { recent, suggestMin } from "./pace.js?v=91266aca0f";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=91266aca0f";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=91266aca0f";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=91266aca0f";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=91266aca0f";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext, queue } from "./today.js?v=91266aca0f";
+import { initJa } from "./jatext.js?v=91266aca0f";
+import { initTerms } from "./terms.js?v=91266aca0f";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=91266aca0f";
+import { initCases, viewCases } from "./cases.js?v=91266aca0f";
+import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=91266aca0f"; // 法科大学院・未修模块（#/m…）
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
@@ -241,13 +244,14 @@ function viewHome() {
   const nextLec = ll && S.lectures[ll.id]?.done ? SUBJECT_BY_ID[ll.subject].lectures.find((l) => l.n > ll.n && !S.lectures[l.id]?.done) : null;
   const due = dueCards().length;
   const wrong = Object.values(S.quiz || {}).filter((v) => v.last === false).length;
-  // 今日计划：剩余视频时长 ÷ 天数（最后 60 天留给做题复习）
+  // 今天的参考量：AI 排了今天就用它的；没排就看最近 14 天你实际学的量（pace.js），不按「剩余 ÷ 天数」硬压，也不用自己估
   const left = NYUSHI_SUBJECTS.reduce((a, s) => a + subjStat(s).left, 0);
   const c = cfg();
   const studyDays = Math.max(1, days - c.reserve);
   const auto = Math.max(1, Math.round(left / studyDays / 60));
   const pt = plannedToday(); // 有 AI 排的今天任务时，今天的目标用它的合计时间
-  const goal = pt?.mins || c.daily || auto;
+  const rc = recent(S, today());
+  const goal = pt?.mins || c.daily || suggestMin(rc);
   const todayMin = Math.round((S.days[today()] || 0) / 60);
   const pct = Math.min(100, (todayMin / goal) * 100);
   const total = NYUSHI_SUBJECTS.reduce((a, s) => a + s.dur, 0);
@@ -256,7 +260,7 @@ function viewHome() {
   const todo = [
     ll && !S.lectures[ll.id]?.done ? { href: `#/l/${ll.id}`, k: "接着看", t: `${SUBJECT_BY_ID[ll.subject].title}　第${ll.n}講　${ll.title}`, m: `看到 ${fmt(last[1].pos)}` } : null,
     nextLec ? { href: `#/l/${nextLec.id}`, k: "下一讲", t: `${SUBJECT_BY_ID[nextLec.subject].title}　第${nextLec.n}講　${nextLec.title}`, m: `${Math.round(nextLec.dur / 60)} 分钟` } : null,
-    !ll ? { href: `#/l/${SUBJECTS[0].lectures[0].id}`, k: "开始", t: `${SUBJECTS[0].title}　第1講　${SUBJECTS[0].lectures[0].title}`, m: "从憲法开始" } : null,
+    !ll ? { href: `#/l/${NYUSHI_SUBJECTS[0].lectures[0].id}`, k: "开始", t: `${NYUSHI_SUBJECTS[0].title}　第1講　${NYUSHI_SUBJECTS[0].lectures[0].title}`, m: `从${NYUSHI_SUBJECTS[0].title}的入门地基开始` } : null,
     due ? { href: "#/review", k: "复习", t: `${due} 张论证卡片到期`, m: "先清掉再看新的" } : null,
     wrong ? { href: "#/review", k: "错题", t: `${wrong} 道 ○× 上次答错`, m: "" } : null,
   ].filter(Boolean);
@@ -267,8 +271,8 @@ function viewHome() {
         <div class="section-t">今天</div>
         <div class="tg-num"><b>${todayMin}</b><span>/ ${goal} 分钟</span></div>
         <div class="tg-bar"><i style="width:${pct}%"></i></div>
-        <div class="tg-sub">${todayMin >= goal ? "今天的目标完成了" : `还差 ${goal - todayMin} 分钟（1.5 倍速约 ${Math.round((goal - todayMin) / 1.5)} 分钟）`}　·　连续学习 ${streakDays()} 天</div>
-        <div class="tg-note">${pt?.mins ? `今天的目标来自下面的学习规划（${pt.done}/${pt.all} 项完成）。` : ""}${c.daily ? `自己设定的目标。按剩余视频平均要每天 ${auto} 分钟` : `每天 ${goal} 分钟 = 剩余视频 ${hrs(left)} 小时 ÷ ${studyDays} 天`}（离入试 ${days} 天，最后 ${c.reserve} 天留给做题和复习）　<a class="link" href="javascript:void 0" onclick="event.stopPropagation();document.getElementById('setBtn').click()">修改</a></div>
+        <div class="tg-sub">${todayMin >= goal ? "今天的量够了，想停就停" : `参考量还差 ${goal - todayMin} 分钟，随时可以停，没学完的顺延`}　·　连续学习 ${streakDays()} 天</div>
+        <div class="tg-note">${pt?.mins ? `今天的目标来自下面的学习规划（${pt.done}/${pt.all} 项完成）。` : ""}${c.daily ? "自己设定的目标。" : pt?.mins ? "" : rc.enough ? `参考量按你最近 ${rc.n} 天的真实记录算（学了 ${rc.active} 天，学的那些天一般 ${rc.perActive} 分钟）。` : "记录还不到 3 天，先给一个小的参考量，之后按你实际学的自动调。"}要在入试前 ${c.reserve} 天看完全部视频，平均每天 ${auto} 分钟（离入试 ${days} 天）　<a class="link" href="javascript:void 0" onclick="event.stopPropagation();document.getElementById('setBtn').click()">修改</a></div>
       </div>
       <div class="today-todo">
         <div class="section-t">接下来</div>
@@ -1371,11 +1375,13 @@ app.addEventListener("click", (e) => {
 const ctx = { app, $, esc, fmt, mdHtml, toast, pref, save, today, state: () => S, inv: () => INV, reloadInv: loadInventory, onLeave: (f) => leaveFns.push(f), route: () => route(), loadYT };
 initPages(ctx);
 initCases(ctx);
+initJa(ctx);
+initTerms(ctx);
 initStudy(ctx);
 initToday(ctx);
 bindModeBtn();
 initSystem(ctx);
-initPlan({ ...ctx, cfg, dueCards, rank: () => RANK });
+initPlan({ ...ctx, cfg, dueCards, isAI, queue, rank: () => RANK });
 initRank(ctx);
 initMishu(ctx);
 // 同步按钮

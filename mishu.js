@@ -11,20 +11,20 @@
 //   mprep["m:chk:<id>"] / ["m:due:<school>"] / ["m:sch:<id>"]                      死线清单・出愿截止日・关注的学校
 //   mrev["m:r:<kind>:<id>"]   = {kind, ref, due, iv, n, ...}                          复习（logic / read / card / mcard / rw / word / expr）
 // 学习时长统一记进 S.days[今天]（热力图・学习地图都看这个）。
-import { ENV, apiUrl, localProbe } from "./store.js?v=0cb44e4993";
-import { speak, stopSpeak } from "./speak.js?v=0cb44e4993";
-import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=0cb44e4993";
-import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=0cb44e4993";
-import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=0cb44e4993";
-import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=0cb44e4993";
-import { initMishuIv, viewIv } from "./mishuiv.js?v=0cb44e4993";
-import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS } from "./mishutrain.js?v=0cb44e4993";
+import { ENV, apiUrl, localProbe } from "./store.js?v=91266aca0f";
+import { speak, stopSpeak } from "./speak.js?v=91266aca0f";
+import { initMishuLogic, viewLogic, logicNext } from "./mishulogic.js?v=91266aca0f";
+import { initMishuEssay, viewEssay, essayNext } from "./mishuessay.js?v=91266aca0f";
+import { initMishuRead, viewRead, readNext, readAhead } from "./mishuread.js?v=91266aca0f";
+import { initMishuPrep, viewPrep, deadlines } from "./mishuprep.js?v=91266aca0f";
+import { initMishuIv, viewIv } from "./mishuiv.js?v=91266aca0f";
+import { initMishuTrain, viewTrain, viewStart, trainNext, trainLevel, started, LEVELS, levelOf } from "./mishutrain.js?v=91266aca0f";
 
 let X;
 const CAP_N = 15, CAP_MS = 15 * 60e3;
 // [键, 名字, 单位, 默认每日份量, 默认开, 说明]；顺序 = 「开始今天」推进的顺序
 const LINES = [
-  ["train", "读写阶梯（主线）", "题", 2, true, "由小到大：段落要旨 → 200 字要約 → 400/600 字要約 → 要約＋見解 → 全真"],
+  ["train", "读写阶梯（主线）", "题", 2, true, "由小到大：一句一句读懂 → 段落要旨 → 200 字要約 → 400/600 字要約 → 要約＋見解 → 全真"],
   ["essay", "真题工坊", "步", 1, false, "选修：任意真题走 4 阶（解剖 → 要約 → 骨架作答 → 双 AI 批改）"],
   ["read", "教养・精读", "节", 1, false, "选修：小论文对策书・《法哲学》精读（读前 → 精读：假名・点词・语法拆解 → 思维训练 → 论点卡/方法卡）"],
   ["logic", "逻辑补充", "道", 3, false, "选修：JLF 2010 旧适性试验（已停办的考试，只作补充）"],
@@ -43,10 +43,16 @@ function migrate() {
     if (/^d:\d{4}-/.test(k)) { f[`m:${k}`] ||= f[k]; delete f[k]; }
   }
 }
+// 每天的份量：没手动定过（m）就按最近 14 天实际做的走（练过的日子 ≥3 天时取平均），不用自己估
+const autoN = (k, def) => {
+  const v = [];
+  for (let i = 1; i <= 14; i++) { const r = coll("mflow")[`m:d:${addDays(-i)}`]; if (r?.[k]) v.push(r[k]); }
+  return v.length >= 3 ? Math.max(1, Math.round(v.reduce((a, b) => a + b, 0) / v.length)) : def;
+};
 const cfg = () => {
   const c = coll("mflow")["m:cfg"] || {};
   const lines = {};
-  for (const [k, , , n, on] of LINES) lines[k] = { on: c.lines?.[k]?.on ?? on, n: Math.max(0, +(c.lines?.[k]?.n ?? n)) };
+  for (const [k, , , n, on] of LINES) { const L = c.lines?.[k], m = !!L?.m; lines[k] = { on: L?.on ?? on, m, n: Math.max(0, m ? +(L.n ?? n) : autoN(k, n)) }; }
   return { ...c, lines };
 };
 const EMPTY = () => ({ rev: 0, rms: 0, train: 0, essay: 0, read: 0, logic: 0 });
@@ -57,7 +63,7 @@ function tick(line, inc = 0) {
   const now = Date.now(), sec = Math.round(Math.min(lastAct ? now - lastAct : 30e3, 5 * 60e3) / 1000);
   lastAct = now;
   const s = S(), d = X.today();
-  if (sec > 0) { s.days ||= {}; s.days[d] = (s.days[d] || 0) + sec; }
+  if (sec > 0) { s.days ||= {}; s.days[d] = (s.days[d] || 0) + sec; const r = dayRec(); r.sec = (r.sec || 0) + sec; } // sec：当天花在未修上的时间，规划按它估（pace.js）
   if (line && inc) { const r = dayRec(); r[line] = (r[line] || 0) + inc; }
   X.save();
 }
@@ -85,7 +91,12 @@ async function boot(force) {
 let schoolMemo = null;
 const schools = async () => (schoolMemo ||= await api("/api/mishu/schools"));
 const needLocal = (what = "未修模块") => `<div class="empty">${what}的资料（原书切片・公开真题・AI 脚本）只放在这台电脑的 <code>data/mishu/local/</code>，要开着本地服务（<code>npm start</code>）才能用。<br><span class="muted small">点右上角「本地服务」开关，或在终端运行 npm start。</span></div>`;
-const H = { api, boot, lastBoot: () => bootMemo?.val, schools, cfg, dayGet, dayRec, tick, mark, addRev, addDays, coll, needLocal, L4, LINES,
+// 点词「＋ 加入复习」→ 未修的生词本（和教养精读同一本）
+const wordBook = {
+  has: (b) => !!coll("mrev")[`m:r:word:${b}`],
+  toggle: (t) => { const k = `m:r:word:${t.ja}`; if (coll("mrev")[k]) { delete coll("mrev")[k]; X.save(); } else addRev("word", t.ja, { ja: t.ja, sf: t.ja, yomi: t.yomi, zh: t.zh, note: t.note, ex: t.ex }); },
+};
+const H = { wordBook, api, boot, lastBoot: () => bootMemo?.val, schools, cfg, dayGet, dayRec, tick, mark, addRev, addDays, coll, needLocal, L4, LINES,
   imgUrl: (f) => apiUrl(`/api/mishu/logic-img/${f}`), url: (p) => apiUrl(p), back: () => `<a class="link" href="#/m">← 未修・今天</a>` };
 
 export function initMishu(ctx) {
@@ -166,9 +177,11 @@ async function viewConsole() {
   try { P = await plan(); } catch (e) { box.innerHTML = needLocal(); return; }
   const c = cfg(), dl = await deadlines().catch(() => []);
   if (c.lines.read.on) readAhead(P.B); // 教养脚本超前 3 节滚动续杯（只在教养线开着时；服务端每天最多自动 3 节、串行）
-  const T = P.lines.train, lv = trainLevel(), [, lvName, lvDesc] = LEVELS[lv - 1];
+  const T = P.lines.train, lv = trainLevel(), [, lvName, lvDesc] = levelOf(lv);
   const opt = LINES.slice(1).filter(([k]) => P.lines[k].on);
-  const allDone = started() && !T.left && !P.rv.todo && opt.every(([k]) => !P.lines[k].left);
+  const anyOn = LINES.some(([k]) => P.lines[k].on);
+  const allDone = anyOn && started() && !T.left && !P.rv.todo && opt.every(([k]) => !P.lines[k].left);
+  const paused = !anyOn && !P.rv.todo; // 四条线都关着：没有「今天的份量」，不能说做完了
   const soon = dl.filter((x) => !x.done).slice(0, 3);
   box.innerHTML = `
     ${started() ? "" : `<section class="card m-step0"><b>第 0 步：先看清目标</b><div class="small">先看两所学校实际考什么、一道真题要你写什么，再从最小的练习开始（约 15 分钟）。</div><div class="st-btns"><a class="act big" href="#/m/start">开始第 0 步 →</a></div></section>`}
@@ -179,7 +192,7 @@ async function viewConsole() {
         ${P.rv.all || P.rv.done ? `<li class="${P.rv.todo ? "" : "ok"}"><b>复习</b> 今天 ${P.rv.done} 条${P.rv.todo ? ` · 还有 ${P.rv.todo} 条` : " ✓"}${P.rv.capped ? `<div class="muted small">到期 ${P.rv.all} 条，每天封顶 ${CAP_N} 条 / 15 分钟，其余顺延</div>` : ""}</li>` : ""}
         ${opt.map(([k, name, unit, , , desc]) => { const L = P.lines[k]; return `<li class="${L.left ? "" : "ok"}"><b>${name}</b> ${L.done}/${L.n} ${unit}${L.left ? (L.next ? ` · <a href="${L.next.href}">${esc(L.next.label)}</a>` : ` · <span class="muted">${k === "essay" ? "还没有伴读就绪的真题" : "没有可做的了"}</span>`) : " ✓"}<div class="muted small">${desc}</div></li>`; }).join("")}
       </ol>
-      <div class="st-btns"><a class="act big" href="#/m/go">${!started() ? "▶ 从第 0 步开始" : allDone ? "今天的份量做完了 · 再来一题" : "▶ 开始今天"}</a><a class="link" href="#/m/train">读写阶梯全貌</a>${P.rv.all ? `<a class="link" href="#/m/review">复习（${P.rv.all} 条到期）</a>` : ""}</div>
+      <div class="st-btns">${paused ? `<button class="act big" data-open>打开主线（读写阶梯），开始练 →</button><span class="muted small">现在四条线都关着，今天没有安排</span>` : `<a class="act big" href="${allDone ? T.next.href : "#/m/go"}">${!started() ? "▶ 从第 0 步开始" : allDone ? "今天的份量做完了 · 再来一题" : "▶ 开始今天"}</a>`}<a class="link" href="#/m/train">读写阶梯全貌</a>${P.rv.all ? `<a class="link" href="#/m/review">复习（${P.rv.all} 条到期）</a>` : ""}</div>
     </section>
     <section class="card">
       <h3>书类・面接 <a class="link small" href="#/m/prep/doc">我的书类 →</a> <a class="link small" href="#/m/iv">面接练习 →</a> <a class="link small" href="#/m/prep/chk">死线清单 →</a></h3>
@@ -187,9 +200,9 @@ async function viewConsole() {
       ${soon.length ? `<ul class="m-dl">${soon.map((x) => `<li class="${x.days == null ? "" : x.days < 0 ? "late" : x.days <= 14 ? "warn" : ""}"><span class="tag">${esc(x.school)}</span>${esc(x.title)}<span class="sp"></span>${x.days == null ? `<span class="muted small">先填出愿截止日</span>` : x.days < 0 ? `已过 ${-x.days} 天` : `还剩 ${x.days} 天（${x.date}）`}</li>`).join("")}</ul>` : dl.length ? `<div class="ok">清单都完成了 ✓</div>` : ""}
     </section>
     <section class="card">
-      <h3>每日份量 <span class="muted small">不分工作日 / 周末；选修线默认关，需要时打开</span></h3>
+      <h3>每日份量 <span class="muted small">没手动定过的，按你最近两周实际做的量自动走；选修线默认关，需要时打开</span></h3>
       <div class="m-cfg">${LINES.map(([k, name, unit]) => `<label class="m-cfg-row"><input type="checkbox" data-on="${k}" ${c.lines[k].on ? "checked" : ""}> ${name}
-        <span class="sp"></span>每天 <input type="number" min="0" max="20" data-n="${k}" value="${c.lines[k].n}"> ${unit}</label>`).join("")}</div>
+        <span class="sp"></span>每天 <input type="number" min="0" max="20" data-n="${k}" value="${c.lines[k].n}"> ${unit}${c.lines[k].m ? ` <button class="mini" data-auto="${k}" title="改回按实际进度自动">改回自动</button>` : ' <span class="muted small">自动</span>'}</label>`).join("")}</div>
     </section>
     <section class="card m-stat"><h3>进度</h3>${statHtml(P.B)}</section>
     <section class="card m-prof"><h3>薄弱点档案 <span class="muted small">最近 14 天，从你的作答记录里机械地抽出来</span></h3><div class="small muted" id="mcProf">载入中…</div></section>`;
@@ -198,11 +211,13 @@ async function viewConsole() {
     el.innerHTML = r.text ? `<ul>${r.text.split("\n").map((l) => `<li>${esc(l.replace(/^- /, ""))}</li>`).join("")}</ul><div>AI 批改（读写阶梯・小论文）和面接会读到这几行：只在你<b>又犯同样的毛病</b>时点一句，评分标准不变；面试官可能挑一条追问一次。</div>`
       : "还没有可以归纳的记录。读写阶梯・小论文・教养思考题・逻辑错题・面接练得越多，这里越准。";
   }).catch(() => { const el = X.$("#mcProf"); if (el) el.textContent = "要开着本机服务才能看。"; });
+  const setLines = (f) => { const cur = cfg(); f(cur.lines); coll("mflow")["m:cfg"] = { ...cur, lines: Object.fromEntries(Object.entries(cur.lines).map(([k, L]) => [k, L.m ? L : { on: L.on }])) }; X.save(); viewConsole(); };
+  box.querySelector("[data-open]")?.addEventListener("click", () => setLines((L) => { L.train.on = true; }));
+  box.querySelectorAll("[data-auto]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); setLines((L) => { L[b.dataset.auto].m = false; }); }));
   box.querySelectorAll("[data-on],[data-n]").forEach((el) => (el.onchange = () => {
-    const cur = cfg(), k = el.dataset.on || el.dataset.n;
-    if (el.dataset.on) cur.lines[k].on = el.checked; else cur.lines[k].n = Math.max(0, Math.min(20, +el.value || 0));
-    coll("mflow")["m:cfg"] = { ...cur, lines: { ...cur.lines } };
-    X.save(); X.toast("已保存"); viewConsole();
+    const k = el.dataset.on || el.dataset.n;
+    setLines((L) => { if (el.dataset.on) L[k].on = el.checked; else Object.assign(L[k], { n: Math.max(0, Math.min(20, +el.value || 0)), m: true }); });
+    X.toast("已保存");
   }));
 }
 function statHtml(B) {

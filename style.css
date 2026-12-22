@@ -95,6 +95,7 @@ h1 { font: 600 24px/1.4 var(--serif); margin: 0; }
 .study.focus { grid-template-columns: minmax(0, 1fr); max-width: 1100px; margin: 0 auto; }
 .study.focus .right { display: none; }
 .right { position: sticky; top: 12px; min-width: 0; }
+.card.quiz.right { position: static; } /* 答对的 ○× 也叫 right，别跟着右栏固定在顶上 */
 .left { min-width: 0; }
 .video { position: relative; aspect-ratio: 16 / 9; background: #000; }
 .video > * { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -945,7 +946,7 @@ body:has(.study.focus:not(.audio)) main { padding-bottom: 0; }
 .aip-tabs button { padding: 2px 10px; font-size: 13.5px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
 .aip-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
 .aip .sp { flex: 1; }
-.k-learn { --k: var(--accent); } .k-review { --k: #b98a2e; } .k-cards { --k: #4f7a8c; } .k-quiz { --k: var(--ok); } .k-essay { --k: #7a5a96; } .k-other { --k: var(--faint); }
+.k-learn { --k: var(--accent); } .k-review { --k: #b98a2e; } .k-cards { --k: #4f7a8c; } .k-quiz { --k: var(--ok); } .k-essay { --k: #7a5a96; } .k-mishu { --k: #5b7f95; } .k-other { --k: var(--faint); }
 .aip-sum { margin: 10px 0 8px; font-size: 14px; }
 .aip-sum b { font: 600 26px/1 var(--serif); }
 .aip-tbar { display: flex; gap: 2px; height: 8px; max-width: 720px; }
@@ -1780,3 +1781,49 @@ a.cs-gt:hover { color: var(--accent); }
 .m-tchip { display: inline-flex; gap: 5px; align-items: baseline; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 13px; }
 .m-tchip .muted { font-size: 11px; }
 .m-el.part { border-color: #b7791f; color: #b7791f; }
+
+/* ---------- 日文阅读辅助（jatext.js）：假名・点词，既修课文・条文・读写阶梯通用 ---------- */
+.jt ruby { ruby-align: center; }
+.jt ruby rt { font-size: .5em; letter-spacing: -.04em; color: var(--muted); font-family: var(--sans-ja); font-weight: 400; user-select: none; }
+:root:not([data-furi="off"]) .jt { line-height: 2.3; }
+[data-furi="off"] .jt rt, [data-furi="mine"] .jt rt { display: none; }
+[data-furi="mine"] .jt .mine rt { display: revert; }
+.jt .w { cursor: pointer; border-radius: 3px; }
+.jt .w:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.jt .w.mine { color: var(--accent); }
+.jt-seg button { font-size: 12.5px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.jt-sx { cursor: default; margin-top: 8px; }
+.m-pop { z-index: 1200; }
+/* 术语 */
+.term [data-tsay] { cursor: pointer; } .term [data-tsay]:hover { color: var(--accent); }
+.term button { font-size: 12px; line-height: 1; color: var(--faint); padding: 0 2px; } .term button:hover, .term button.on { color: var(--accent); }
+.tm-all { margin-top: 10px; } .tm-all .st-terms { margin-top: 8px; }
+.tm-card { padding: 12px 4px; text-align: center; }
+.tm-w { font: 700 30px/1.5 var(--serif-ja); margin: 10px 0 6px; }
+.tm-a { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; font-size: 17px; margin-bottom: 8px; }
+.tm-a b { color: var(--accent); font-family: var(--sans-ja); font-weight: 600; }
+.tm-card .st-btns { justify-content: center; }
+.tm-card kbd { margin-left: 4px; font-size: 11px; opacity: .7; }
+/* 老师口误・法律改正的更正：比正文显眼，不能隐藏 */
+.st-cor { margin: 10px 0; padding: 8px 12px; border: 1.5px solid var(--accent); border-left-width: 5px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 14.5px; }
+.st-cor > b { color: var(--accent); margin-right: 6px; } .st-cor > p:first-of-type { margin-top: 2px; }
+.st-cor p { margin: 4px 0; } .st-cor-src { font-size: 12.5px; color: var(--muted); }
+/* ② 听读：由慢到快 */
+.rd-pass { color: var(--accent); font-weight: 600; } .rd-pass:empty { display: none; }
+.rd-n { padding: 6px 0; border-top: 1px dotted var(--line); } .rd-n:first-of-type { border-top: 0; }
+.rd-n .rd-acts { flex-wrap: wrap; align-items: baseline; }
+.rd-clip { flex-wrap: wrap; align-items: baseline; } .rd-ct { flex-basis: 100%; }
+.rd-clip.masked .rd-ct { filter: blur(7px); user-select: none; }
+.rd-box h3 .muted { font-weight: 400; margin-left: 8px; }
+/* 节奏：按真实记录算 */
+.tc-rate { margin: 8px 0; line-height: 1.7; }
+.tc-tt { border-collapse: collapse; margin: 8px 0; } .tc-tt th, .tc-tt td { padding: 4px 12px 4px 0; text-align: left; border-bottom: 1px dotted var(--line); font-variant-numeric: tabular-nums; } .tc-tt th { color: var(--muted); font-weight: 400; }
+.tc-key { color: var(--accent); }
+.aip-banner.auto { border-left-color: var(--ok); }
+@media (max-width: 600px) { .tc-tt th, .tc-tt td { padding-right: 8px; font-size: 12px; } .tm-w { font-size: 26px; } }
+/* 读写阶梯 L0・L1 */
+.m-one { font: 18px/2 var(--serif-ja); margin: 6px 0; }
+.m-src .m-s.dim { opacity: .45; }
+.m-pick { font: 600 11px/1.4 var(--sans); min-width: 20px; padding: 0 5px; margin: 0 3px 0 2px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: var(--paper); vertical-align: 2px; }
+.m-s.pick .m-pick { color: #fff; background: var(--accent); border-color: var(--accent); }
+.m-frames ul { margin: 4px 0 8px; } .m-pickrow { flex-wrap: wrap; }

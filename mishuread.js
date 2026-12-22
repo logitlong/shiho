@@ -2,8 +2,9 @@
 // → ③ 思维训练（抓主张・论证地图・思考题・日语要旨）→ ④ 收获（论点卡/方法卡・可借用的表达・相关真题）。
 // 学习包由 tools/mishu-read-gen.mjs 生成（原文按句号由程序从原著取，Gemini 交叉核对）；只超前 3 节滚动续杯（服务端每天最多自动 3 节），
 // 「⚡ 立即生成」插队。读音来自本机词典（tools/mishu-ja.mjs）。卡片存 data/mishu/sync/cards/（随 git 同步）；生词・表达・卡片进 mrev。
-import { linkLaws } from "./laws.js?v=0cb44e4993";
-import { speak, stopSpeak } from "./speak.js?v=0cb44e4993";
+import { linkLaws } from "./laws.js?v=91266aca0f";
+import { speak, stopSpeak } from "./speak.js?v=91266aca0f";
+import { sxHtml } from "./jatext.js?v=91266aca0f"; // 一句的成分拆解画法（和法律课文共用）
 
 let X, H;
 export function initMishuRead(ctx, h) { X = ctx; H = h; }
@@ -122,7 +123,6 @@ async function viewBook(bid) {
 // ---------- 一节：① 读前 → ② 精读 → ③ 思维 → ④ 收获（docs/未修模块改造方案.md 五.3） ----------
 const TABS = [["read0", "① 读前"], ["read1", "② 精读"], ["read2", "③ 思维训练"], ["read3", "④ 收获"]];
 const FURI = [["all", "全部"], ["mine", "只标生词"], ["off", "关"]];
-const ROLE_CLS = { 主题: "subj", 主语: "subj", 谓语: "pred", 宾语: "obj", 补语: "obj", 定语: "attr", 状语: "adv", 接续: "oth", 插入: "oth", 引用: "oth" };
 const PROLE_CLS = { 提问: "q", 主张: "c", 结论: "c", 理由: "r", 例证: "e", 引用: "e", 让步: "k", 反驳: "k", 转折: "k", 说明: "n" };
 const wordKey = (b) => `m:r:word:${b}`;
 const sumLimit = (chars) => (chars <= 2000 ? 100 : chars <= 5000 ? 150 : 200);
@@ -226,19 +226,6 @@ async function viewUnit(bid, uid, fromGo) {
   }).join("");
 
   // ---------- 一句：中文 + 语法拆解 ----------
-  const sxHtml = (a) => {
-    if (!a) return "";
-    const parts = a.parts || [];
-    const core = new Set(a.core || []);
-    return `<div class="m-sx">
-      <div class="m-sx-zh"><b>中文</b> ${esc(a.zh)}</div>
-      ${parts.length ? `<div class="m-sx-h">成分拆解 <span class="muted small">（颜色：<i class="r-subj">主语/主题</i> <i class="r-pred">谓语</i> <i class="r-obj">宾语/补语</i> <i class="r-attr">定语</i> <i class="r-adv">状语</i> <i class="r-oth">接续/插入/引用</i>；粗框 = 主干；→n = 修饰第 n 段）</span></div>
-        <div class="m-sx-parts" lang="ja">${parts.map((p, n) => `<span class="m-sx-p r-${ROLE_CLS[p.r] || "oth"}${core.has(n) ? " core" : ""}"><b>${n + 1} ${esc(p.r)}${p.to != null ? ` →${p.to + 1}` : ""}</b><span class="t">${esc(p.t)}</span><small>${esc(p.zh)}</small></span>`).join("")}</div>
-        ${core.size ? `<div class="m-sx-core"><b>主干</b> <span lang="ja">${[...core].sort((x, y) => x - y).map((n) => esc(parts[n]?.t || "")).join(" … ")}</span></div>` : ""}`
-        : a.noParts ? `<div class="muted small">这一句的成分拆解没对上原文（程序核对不通过），只给中文和语法点。</div>` : ""}
-      ${a.gram?.length ? `<div class="m-sx-h">语法・表达</div><ul class="m-sx-g">${a.gram.map((g) => `<li><b lang="ja">${esc(g.pat)}</b> <span class="muted small" lang="ja">（原句：${esc(g.t)}）</span> ${esc(g.zh)}</li>`).join("")}</ul>` : ""}
-      <div class="muted small">AI 讲解（Opus 5.5），成分由程序核对与原句一字不差。</div></div>`;
-  };
   const openSent = async (i, anchor) => {
     const host = (anchor?.closest(".m-para") || box.querySelector(`.m-s[data-i="${i}"]`)?.closest(".m-para"));
     if (!host) return;
