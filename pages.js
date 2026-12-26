@@ -1,7 +1,7 @@
 // 讲次页以外的页面：答案练习（题目 / 作答 / 批改）、全文搜索、判例索引
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=cd7ec33418";
-import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=cd7ec33418";
-import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=cd7ec33418";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=af7f415c75";
+import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=af7f415c75";
+import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=af7f415c75";
 
 let X; // app.js 传进来的共用工具：app, $, esc, fmt, mdHtml, toast, pref, save, state(), inv(), onLeave
 export const initPages = (ctx) => (X = ctx);
@@ -566,6 +566,7 @@ const GUIDE = [
   ["顶栏的功能", `
 <dl class="gd">
   <dt>复习</dt><dd>今天到期的论证卡片 + 上次做错的 ○× 题。每天学新内容前先清掉。</dd>
+  <dt>术语</dt><dd>术语本：你点 ＋ 加入的、过术语时「没记住」的全部术语。可以按科目、复习状态筛选，遮住读音和意思自测，点「过一遍」用卡片练，或者移出。</dd>
   <dt>答案练习</dt><dd>
     <b>题目来源</b>：①「粘贴题目」：把筑波的入试过去问、予備試験の論文过去问贴进来（出题趣旨可以贴在第二个框，作答前不显示）；②「AI 出题」：选科目和讲次范围，AI 按这些讲的笔记出一道事例题。<br>
     <b>作答</b>：「打字（CBT）」模拟司法考试的机考，编辑框正好一行 30 字，红线是换页（23 行一页），上面显示字数和页数；Tab 键输入全角空格；草稿自动保存。「手写拍照」用于筑波入试这样的手写考试：在纸上限时写完，拍照按页上传。<br>
@@ -624,7 +625,7 @@ const GUIDE = [
   ["日文看不懂、听不清时", `
 <dl class="gd">
   <dt>假名</dt><dd>「假名」有三档：全部 / 只标复习词 / 关。刚开始用「全部」，熟了改成「只标复习词」。</dd>
-  <dt>点一个词</dt><dd>弹出读音和意思；法律术语用的是讲义术语表的解释。点「＋ 加入复习」，以后会考你。</dd>
+  <dt>点一个词</dt><dd>弹出读音和意思；法律术语用的是讲义术语表的解释。点「＋ 加入复习」，以后会考你；加入的词都在顶栏「术语」里。</dd>
   <dt>这一句：中文・拆解</dt><dd>词的弹窗里点它，看整句的中文、每一块是什么成分（主语、谓语、修饰谁）、用了什么语法。</dd>
   <dt>② 听读日语</dt><dd>先认术语，再听规范句（▶ 慢 → ▶ 常速），最后才听老师原声（0.75 倍 → 1 倍，先不看字幕）。听不懂老师原声很正常，规范句听懂了就可以往下走。</dd>
   <dt>⚠ 更正</dt><dd>老师说错、说得太绝对，或者讲课以后法律改了的地方，会有醒目的「⚠ 更正」，写着现在的规定和依据的条文。考试按更正写；AI 判断你的答案时也以更正为准。</dd>

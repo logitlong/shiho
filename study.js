@@ -7,13 +7,13 @@
 // 学习记录：S.study[讲id] = {stage, st:{say,read,out,quiz:true}, pos（①的位置）, opos（③的位置）, res:{步骤key:"good|partial|miss"},
 //                            ans:{key:{a, fb}}, qa:[{q,a,cites}], done, finished:"完成日期", listen:{n,last}, ms:这一讲实际花的秒数}
 //           S.srev[讲id#步骤key] = {due, iv, n}  次日复习（答错・不全的提问，和所有日语输出）
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=cd7ec33418";
-import { ENV, apiUrl, loadStudy, loadLecture, loadCore, studyGen, studyAhead, studyJobs } from "./store.js?v=cd7ec33418";
-import { linkLaws, lectureLaw } from "./laws.js?v=cd7ec33418";
-import { speak, stopSpeak, ttsKind, plain } from "./speak.js?v=cd7ec33418";
-import { dress, jaText, furiBar } from "./jatext.js?v=cd7ec33418";
-import { lectureTerms, drill, addTerm, dropTerm, hasTerm, bookOf, isTerm, GROUP } from "./terms.js?v=cd7ec33418";
-import { speed, leftMin } from "./pace.js?v=cd7ec33418";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=af7f415c75";
+import { ENV, apiUrl, loadStudy, loadLecture, loadCore, studyGen, studyAhead, studyJobs } from "./store.js?v=af7f415c75";
+import { linkLaws, lectureLaw } from "./laws.js?v=af7f415c75";
+import { speak, stopSpeak, ttsKind, plain } from "./speak.js?v=af7f415c75";
+import { dress, jaText, furiBar } from "./jatext.js?v=af7f415c75";
+import { lectureTerms, drill, addTerm, toggleTerm, hasTerm, bookOf, isTerm, GROUP } from "./terms.js?v=af7f415c75";
+import { speed, leftMin } from "./pace.js?v=af7f415c75";
 
 let X; // app.js 传来的工具：app, $, esc, mdHtml, toast, pref, save, today, state
 export function initStudy(ctx) { X = ctx; }
@@ -127,14 +127,14 @@ export function bindPip(root) {
     // 术语：点词朗读，点＋进复习
     const s = e.target.closest("[data-tsay]"); if (s) speak(s.dataset.tsay, { rate: 0.8 });
     const a = e.target.closest("[data-tadd]");
-    if (a) { const c = a.closest(".term"), ja = a.dataset.tadd; hasTerm(ja) ? dropTerm(ja) : addTerm(a.dataset.tlec, { ja, yomi: c.querySelector("i")?.textContent || "", zh: c.querySelector(".tz").textContent }); a.textContent = hasTerm(ja) ? "✓" : "＋"; a.classList.toggle("on", hasTerm(ja)); }
+    if (a) { const c = a.closest(".term"), ja = a.dataset.tadd; toggleTerm(a.dataset.tlec, { ja, yomi: c.querySelector("i")?.textContent || "", zh: c.querySelector(".tz").textContent }); a.textContent = hasTerm(ja) ? "✓" : "＋"; a.classList.toggle("on", hasTerm(ja)); }
   });
   // 展开「老师原话」时才加假名（平时折叠着，不浪费）
   root.addEventListener("toggle", (e) => { if (e.target.open && e.target.matches?.(".st-src")) dress(e.target.querySelectorAll(".sq-ja"), { title: "", book: bookOf(root.dataset.lec || "") }); }, true);
 }
 
 const termsHtml = (terms, id) => terms?.length ? `<div class="st-terms">${terms.map((t) => { const on = hasTerm(t.ja);
-  return `<span class="term"><b lang="ja" data-tsay="${X.esc(t.ja)}" title="点一下朗读">${X.esc(t.ja)}</b>${t.yomi ? `<i lang="ja">${X.esc(t.yomi)}</i>` : ""}<span class="tz">${X.esc(t.zh)}</span><button class="${on ? "on" : ""}" data-tadd="${X.esc(t.ja)}" data-tlec="${id}" title="加入复习 / 移出复习">${on ? "✓" : "＋"}</button></span>`; }).join("")}</div>` : "";
+  return `<span class="term"><b lang="ja" data-tsay="${X.esc(t.ja)}" title="点一下朗读">${X.esc(t.ja)}</b>${t.yomi ? `<i lang="ja">${X.esc(t.yomi)}</i>` : ""}<span class="tz">${X.esc(t.zh)}</span><button class="${on ? "on" : ""}" data-tadd="${X.esc(t.ja)}" data-tlec="${id}" title="加入术语本 / 移出（顶栏「术语」里看全部）">${on ? "✓" : "＋"}</button></span>`; }).join("")}</div>` : "";
 // 更正：老师口误、说得太绝对、或讲课后法律改了的地方（人工对照条文核过，写明依据）。一直显示，不能隐藏；判答案时也按更正来
 export const fixHtml = (f) => f?.zh ? `<div class="st-cor"><b>⚠ 更正</b>${X.mdHtml(f.zh)}${f.src ? `<div class="st-cor-src">依据：${X.esc(f.src)}</div>` : ""}</div>` : "";
 // 2025-06-01 起「懲役」「禁錮」合并为「拘禁刑」：讲义・笔记・论证卡是之前录的，出现旧词的地方自动提醒
@@ -346,7 +346,7 @@ export async function viewStudy(id) {
   const terms = lectureTerms(id, doc), fresh = terms.filter((t) => !t.known);
   const termBox = () => !terms.length ? "" : `<section class="rd-box rd-terms"><h3>本讲术语 <span class="muted small">新的 ${fresh.length} 个${terms.length > fresh.length ? ` · 学过或已在复习里 ${terms.length - fresh.length} 个` : ""}</span></h3>
       <div id="tmDrill">${fresh.length ? `<div class="st-btns"><button class="act" data-drill>过一遍术语（每组 ${GROUP} 个，随时可停）</button><span class="muted small">先认得词，再听句子会轻松很多。没记住的会进复习</span></div>` : `<div class="tc-ok small">这一讲的术语都过过了 ✓</div>`}</div>
-      <details class="tm-all"><summary class="muted small">术语表（点词朗读，点 ＋ 加入复习）</summary>${termsHtml(terms, id)}</details></section>`;
+      <details class="tm-all"><summary class="muted small">术语表（点词朗读，点 ＋ 加入复习）</summary>${termsHtml(terms, id)}<div class="small"><a class="link" href="#/terms">我加入的全部术语 →</a></div></details></section>`;
   const normBox = () => !norms.length ? "" : `<section class="rd-box rd-norms"><h3>规范句 <span class="muted small">书面体・である調，③ 要自己写的就是这几句。先听慢的，再听常速</span></h3>
       ${norms.map((n, i) => `<div class="rd-n"><p class="rd-s" lang="ja">${esc(n.ja)}</p><div class="rd-acts"><button data-ns="${i}:${SLOW}">▶ 慢</button><button data-ns="${i}:1">▶ 常速</button><span class="muted small">${esc(String(n.q || "").replace(/[*#]/g, ""))}</span></div></div>`).join("")}</section>`;
   const clipBox = () => !clips.length ? "" : `<section class="rd-box"><h3>老师原声（核心片段）<span class="muted small">口语，比规范句难：先 0.75× 看着字幕听，再 1×；听懂了可以遮住字幕再来一遍</span></h3>
