@@ -7,16 +7,16 @@
 //   4. 周日：筑波真题解剖伴读（tools/kakomon-gen.mjs 生成）
 // 记录：S.flow.cfg.subj[科目] = {on, tier, perDay（0/没有 = 自动：按真实学习记录的节奏）}（旧的 cfg.tier / cfg.perDay 只用来给民法当初始值）；S.flow["d:日期"] = {rev:已复习条数, ms:复习用时}；S.flow["kg:题id"] = {done:日期}
 //       讲次的完成在 S.study[讲id].finished（study.js），复听在 S.study[讲id].listen
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=af7f415c75";
-import { modelNotice } from "./models.js?v=af7f415c75";
-import { ENV, loadCore, loadLecture, loadStudy, loadKakomonGuides, loadKakomonGuide, studyAhead, studyJobs } from "./store.js?v=af7f415c75";
-import { genState, flat, srev, rec, stepHtml, check, quotesHtml, fixHtml, bindPip, pipClose, pipOpen, addDays, ts, lectureFinish, openAt } from "./study.js?v=af7f415c75";
-import { dress, jaText } from "./jatext.js?v=af7f415c75";
-import { dueTerms, isTerm, reviewGroup, termFrom, bookOf, GROUP, MAX_GROUPS } from "./terms.js?v=af7f415c75";
-import { linkLaws, lectureLaw, SUBJECT_LAW } from "./laws.js?v=af7f415c75";
-import { speak, stopSpeak } from "./speak.js?v=af7f415c75";
-import { speed, leftMin, recent, forecast, needPerDay, suggestMin, hm } from "./pace.js?v=af7f415c75";
-import { planHtml, bindPlan } from "./plan.js?v=af7f415c75";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=664c9675aa";
+import { modelNotice } from "./models.js?v=664c9675aa";
+import { ENV, loadCore, loadLecture, loadStudy, loadKakomonGuides, loadKakomonGuide, studyAhead, studyJobs } from "./store.js?v=664c9675aa";
+import { genState, flat, srev, rec, stepHtml, check, quotesHtml, fixHtml, bindPip, pipClose, pipOpen, addDays, ts, lectureFinish, openAt } from "./study.js?v=664c9675aa";
+import { dress, jaText } from "./jatext.js?v=664c9675aa";
+import { dueTerms, isTerm, reviewGroup, termFrom, bookOf, GROUP, MAX_GROUPS } from "./terms.js?v=664c9675aa";
+import { linkLaws, lectureLaw, SUBJECT_LAW } from "./laws.js?v=664c9675aa";
+import { speak, stopSpeak } from "./speak.js?v=664c9675aa";
+import { speed, leftMin, recent, forecast, needPerDay, suggestMin, hm } from "./pace.js?v=664c9675aa";
+import { planHtml, bindPlan } from "./plan.js?v=664c9675aa";
 
 let X;
 export function initToday(ctx) { X = ctx; }

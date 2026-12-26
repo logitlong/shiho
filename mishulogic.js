@@ -1,7 +1,7 @@
 // 未修・逻辑：JLF 统一适性试验 2010 公开真题（tools/mishu-import-logic.py 导入；正解 = JLF 公布的正解一览）。
 // 4 题型分桶 deduct/induct/rule/short；限时作答；択一程序判分，第 4 部短文论述走 /api/mishu/logic-check（Opus 中档）；
 // 答错按 L1–L4 归因（学习者自己选，AI 只给建议）并入 mrev。不让 AI 出题。
-import { linkLaws } from "./laws.js?v=af7f415c75";
+import { linkLaws } from "./laws.js?v=664c9675aa";
 
 let X, H;
 export function initMishuLogic(ctx, h) { X = ctx; H = h; }

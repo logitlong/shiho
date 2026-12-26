@@ -2,9 +2,9 @@
 // → ③ 思维训练（抓主张・论证地图・思考题・日语要旨）→ ④ 收获（论点卡/方法卡・可借用的表达・相关真题）。
 // 学习包由 tools/mishu-read-gen.mjs 生成（原文按句号由程序从原著取，Gemini 交叉核对）；只超前 3 节滚动续杯（服务端每天最多自动 3 节），
 // 「⚡ 立即生成」插队。读音来自本机词典（tools/mishu-ja.mjs）。卡片存 data/mishu/sync/cards/（随 git 同步）；生词・表达・卡片进 mrev。
-import { linkLaws } from "./laws.js?v=af7f415c75";
-import { speak, stopSpeak } from "./speak.js?v=af7f415c75";
-import { sxHtml } from "./jatext.js?v=af7f415c75"; // 一句的成分拆解画法（和法律课文共用）
+import { linkLaws } from "./laws.js?v=664c9675aa";
+import { speak, stopSpeak } from "./speak.js?v=664c9675aa";
+import { sxHtml } from "./jatext.js?v=664c9675aa"; // 一句的成分拆解画法（和法律课文共用）
 
 let X, H;
 export function initMishuRead(ctx, h) { X = ctx; H = h; }

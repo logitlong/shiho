@@ -1,20 +1,20 @@
-import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=af7f415c75";
-import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=af7f415c75";
+import { SUBJECTS, NYUSHI_SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=664c9675aa";
+import { linkLaws, lookupLaw, lectureLaw } from "./laws.js?v=664c9675aa";
 import { ENV, apiUrl, detectEnv, probeLocal, checkLocal, shutdownLocal, touchOnly, ghCfg, setGhCfg, testToken, clearContentCache, loadInventory as fetchInventory, loadLecture,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=af7f415c75";
-import { viewExam } from "./exam.js?v=af7f415c75";
-import { recent, suggestMin } from "./pace.js?v=af7f415c75";
-import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=af7f415c75";
-import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=af7f415c75";
-import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=af7f415c75";
-import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=af7f415c75";
-import { initToday, viewToday, viewReviewAll, viewKakomon, goNext, queue } from "./today.js?v=af7f415c75";
-import { initJa } from "./jatext.js?v=af7f415c75";
-import { initTerms, viewTerms } from "./terms.js?v=af7f415c75";
-import { initModels, modelSection, modelNotice } from "./models.js?v=af7f415c75";
-import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=af7f415c75";
-import { initCases, viewCases } from "./cases.js?v=af7f415c75";
-import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=af7f415c75"; // 法科大学院・未修模块（#/m…）
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow, prepareReset, resetState, norm as normState, loadRank } from "./store.js?v=664c9675aa";
+import { viewExam } from "./exam.js?v=664c9675aa";
+import { recent, suggestMin } from "./pace.js?v=664c9675aa";
+import { initPlan, planHtml, bindPlan, plannedToday } from "./plan.js?v=664c9675aa";
+import { initRank, viewRank, lecBadges, filterBar, clickBar, passes } from "./rank.js?v=664c9675aa";
+import { initSystem, viewSystem, viewTopic, renderLecturePos, renderLinksTab } from "./system.js?v=664c9675aa";
+import { initStudy, isAI, viewStudy, bindModeBtn } from "./study.js?v=664c9675aa";
+import { initToday, viewToday, viewReviewAll, viewKakomon, goNext, queue } from "./today.js?v=664c9675aa";
+import { initJa } from "./jatext.js?v=664c9675aa";
+import { initTerms, viewTerms } from "./terms.js?v=664c9675aa";
+import { initModels, modelSection, modelNotice } from "./models.js?v=664c9675aa";
+import { initPages, viewPractice, viewProblem, viewAnswer, viewSearch, viewGuide, viewLaws, viewFav } from "./pages.js?v=664c9675aa";
+import { initCases, viewCases } from "./cases.js?v=664c9675aa";
+import { initMishu, viewMishu, syncTrack } from "./mishu.js?v=664c9675aa"; // 法科大学院・未修模块（#/m…）
 
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");

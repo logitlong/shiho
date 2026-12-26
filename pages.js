@@ -1,7 +1,7 @@
 // 讲次页以外的页面：答案练习（题目 / 作答 / 批改）、全文搜索、判例索引
-import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=af7f415c75";
-import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=af7f415c75";
-import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=af7f415c75";
+import { SUBJECTS, LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=664c9675aa";
+import { linkLaws, SUBJECT_LAW, LAWS, loadLaw, artKeys } from "./laws.js?v=664c9675aa";
+import { ENV, apiUrl, loadCasesIndex } from "./store.js?v=664c9675aa";
 
 let X; // app.js 传进来的共用工具：app, $, esc, fmt, mdHtml, toast, pref, save, state(), inv(), onLeave
 export const initPages = (ctx) => (X = ctx);
@@ -566,7 +566,7 @@ const GUIDE = [
   ["顶栏的功能", `
 <dl class="gd">
   <dt>复习</dt><dd>今天到期的论证卡片 + 上次做错的 ○× 题。每天学新内容前先清掉。</dd>
-  <dt>术语</dt><dd>术语本：你点 ＋ 加入的、过术语时「没记住」的全部术语。可以按科目、复习状态筛选，遮住读音和意思自测，点「过一遍」用卡片练，或者移出。</dd>
+  <dt>术语</dt><dd>术语本：所有讲的术语汇总成一张表，重复的只算一个。可以按科目、「还没过的 / 我加入的 / 今天要复习 / 已认识」筛选，加入复习或移出；点「过一遍」一个个看，按 <kbd>1</kbd> 进复习、<kbd>2</kbd> 认识、<kbd>R</kbd> 再听。</dd>
   <dt>答案练习</dt><dd>
     <b>题目来源</b>：①「粘贴题目」：把筑波的入试过去问、予備試験の論文过去问贴进来（出题趣旨可以贴在第二个框，作答前不显示）；②「AI 出题」：选科目和讲次范围，AI 按这些讲的笔记出一道事例题。<br>
     <b>作答</b>：「打字（CBT）」模拟司法考试的机考，编辑框正好一行 30 字，红线是换页（23 行一页），上面显示字数和页数；Tab 键输入全角空格；草稿自动保存。「手写拍照」用于筑波入试这样的手写考试：在纸上限时写完，拍照按页上传。<br>

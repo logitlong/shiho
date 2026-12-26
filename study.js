@@ -7,13 +7,13 @@
 // 学习记录：S.study[讲id] = {stage, st:{say,read,out,quiz:true}, pos（①的位置）, opos（③的位置）, res:{步骤key:"good|partial|miss"},
 //                            ans:{key:{a, fb}}, qa:[{q,a,cites}], done, finished:"完成日期", listen:{n,last}, ms:这一讲实际花的秒数}
 //           S.srev[讲id#步骤key] = {due, iv, n}  次日复习（答错・不全的提问，和所有日语输出）
-import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=af7f415c75";
-import { ENV, apiUrl, loadStudy, loadLecture, loadCore, studyGen, studyAhead, studyJobs } from "./store.js?v=af7f415c75";
-import { linkLaws, lectureLaw } from "./laws.js?v=af7f415c75";
-import { speak, stopSpeak, ttsKind, plain } from "./speak.js?v=af7f415c75";
-import { dress, jaText, furiBar } from "./jatext.js?v=af7f415c75";
-import { lectureTerms, drill, addTerm, toggleTerm, hasTerm, bookOf, isTerm, GROUP } from "./terms.js?v=af7f415c75";
-import { speed, leftMin } from "./pace.js?v=af7f415c75";
+import { LECTURE_BY_ID, SUBJECT_BY_ID } from "./toc.js?v=664c9675aa";
+import { ENV, apiUrl, loadStudy, loadLecture, loadCore, studyGen, studyAhead, studyJobs } from "./store.js?v=664c9675aa";
+import { linkLaws, lectureLaw } from "./laws.js?v=664c9675aa";
+import { speak, stopSpeak, ttsKind, plain } from "./speak.js?v=664c9675aa";
+import { dress, jaText, furiBar } from "./jatext.js?v=664c9675aa";
+import { lectureTerms, drill, addTerm, toggleTerm, hasTerm, bookOf, isTerm, GROUP } from "./terms.js?v=664c9675aa";
+import { speed, leftMin } from "./pace.js?v=664c9675aa";
 
 let X; // app.js 传来的工具：app, $, esc, mdHtml, toast, pref, save, today, state
 export function initStudy(ctx) { X = ctx; }
@@ -344,9 +344,9 @@ export async function viewStudy(id) {
   const RATES = [0.6, 0.75, 0.9, 1], SLOW = 0.7;
   const rate = () => { const r = X.pref.get("ttsRate", 0.75); return RATES.includes(r) ? r : 1; };
   const terms = lectureTerms(id, doc), fresh = terms.filter((t) => !t.known);
-  const termBox = () => !terms.length ? "" : `<section class="rd-box rd-terms"><h3>本讲术语 <span class="muted small">新的 ${fresh.length} 个${terms.length > fresh.length ? ` · 学过或已在复习里 ${terms.length - fresh.length} 个` : ""}</span></h3>
-      <div id="tmDrill">${fresh.length ? `<div class="st-btns"><button class="act" data-drill>过一遍术语（每组 ${GROUP} 个，随时可停）</button><span class="muted small">先认得词，再听句子会轻松很多。没记住的会进复习</span></div>` : `<div class="tc-ok small">这一讲的术语都过过了 ✓</div>`}</div>
-      <details class="tm-all"><summary class="muted small">术语表（点词朗读，点 ＋ 加入复习）</summary>${termsHtml(terms, id)}<div class="small"><a class="link" href="#/terms">我加入的全部术语 →</a></div></details></section>`;
+  const termBox = () => !terms.length ? "" : `<section class="rd-box rd-terms"><h3>本讲术语 <span class="muted small">新的 ${fresh.length} 个${terms.length > fresh.length ? ` · 学过或已在复习里 ${terms.length - fresh.length} 个` : ""}</span> <a class="link small" href="#/terms">看全部讲的术语汇总 →</a></h3>
+      <div id="tmDrill">${fresh.length ? `<div class="st-btns"><button class="act" data-drill>过一遍术语（每组 ${GROUP} 个，随时可停）</button><span class="muted small">直接选「进复习」或「认识」（快捷键 1 / 2，R 再听）</span></div>` : `<div class="tc-ok small">这一讲的术语都过过了 ✓</div>`}</div>
+      <details class="tm-all"><summary class="muted small">术语表（点词朗读，点 ＋ 加入复习）</summary>${termsHtml(terms, id)}</details></section>`;
   const normBox = () => !norms.length ? "" : `<section class="rd-box rd-norms"><h3>规范句 <span class="muted small">书面体・である調，③ 要自己写的就是这几句。先听慢的，再听常速</span></h3>
       ${norms.map((n, i) => `<div class="rd-n"><p class="rd-s" lang="ja">${esc(n.ja)}</p><div class="rd-acts"><button data-ns="${i}:${SLOW}">▶ 慢</button><button data-ns="${i}:1">▶ 常速</button><span class="muted small">${esc(String(n.q || "").replace(/[*#]/g, ""))}</span></div></div>`).join("")}</section>`;
   const clipBox = () => !clips.length ? "" : `<section class="rd-box"><h3>老师原声（核心片段）<span class="muted small">口语，比规范句难：先 0.75× 看着字幕听，再 1×；听懂了可以遮住字幕再来一遍</span></h3>

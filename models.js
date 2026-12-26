@@ -1,6 +1,6 @@
 // 现在实际用的 AI 模型（「同步与设置」里显示）+ Gemini 出了新系列时首页的提醒（换不换由本人决定）。
 // 自动跟最新版的规则在 tools/models.mjs；要开着本地服务才有。
-import { ENV, apiUrl } from "./store.js?v=af7f415c75";
+import { ENV, apiUrl } from "./store.js?v=664c9675aa";
 
 let X, memo = null;
 export function initModels(ctx) { X = ctx; }

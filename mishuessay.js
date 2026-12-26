@@ -4,8 +4,8 @@
 //   ③ 4 格骨架 + CBT 字数计 / 手写拍照上传（/api/mishu/essay-answer）
 //   ④ GRADERS 并行 6 维批改（Claude Opus high + Gemini Neon high），自动抽 ≤3 条表达改写卡进 mrev
 // 真题伴读每周 1–2 道（服务端也有上限），不批量生成。
-import { speak, stopSpeak } from "./speak.js?v=af7f415c75";
-import { linkLaws } from "./laws.js?v=af7f415c75";
+import { speak, stopSpeak } from "./speak.js?v=664c9675aa";
+import { linkLaws } from "./laws.js?v=664c9675aa";
 
 let X, H;
 export function initMishuEssay(ctx, h) { X = ctx; H = h; }
